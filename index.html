@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leitor PRPROJ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* Tokens do design system "Lohan Costa · Apresentações" (bancodedadosnles/transversal/paginas/tema.css),
+   lado escuro, num layout de NLE. Sem internet as fontes caem no Arial/Courier — a página funciona igual. */
+:root {
+  --surface-page: #101B19; --surface-alt: #142220; --surface-card: #1A2A27; --surface-dark: #0B1513;
+  --ink: #F3F7F5; --ink-muted: #A9B8B3; --line: #2E413D;
+  --teal: #2BC4B4; --teal-strong: #5EE0CF; --teal-fill: #1F8A80; --teal-soft: #173A36; --teal-line: #3BB8AB;
+  --amber: #F5A524; --amber-strong: #F5B24A; --amber-soft: #3A2A12;
+  --violet: #A893EC; --violet-fill: #5B47A0; --slate: #93A3AB; --slate-fill: #44535A; --alert: #F08080;
+  --display: "Space Grotesk", Arial, sans-serif; --text: "IBM Plex Sans", Arial, sans-serif;
+  --mono: "IBM Plex Mono", "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--surface-dark); color: var(--ink); font: 13px/1.4 var(--text); overflow: hidden;
+  display: grid; grid-template-rows: 44px minmax(180px, 1fr) 6px minmax(160px, 1fr); }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--surface-card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--teal-line); }
+button:disabled { opacity: .4; cursor: default; }
+#soltar .erro { display: block; margin-top: 10px; color: var(--amber-strong); }
+button.pri { background: var(--teal-fill); border-color: var(--teal-fill); color: #fff; font-weight: 600; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--ink-muted); }
+
+/* barra de cima */
+header { display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--surface-alt); border-bottom: 1px solid var(--line); }
+header h1 { font: 600 15px var(--display); margin: 0; letter-spacing: -0.2px; }
+header h1 b { color: var(--teal-strong); font-weight: 600; }
+#info { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* painéis */
+main { display: grid; grid-template-columns: minmax(220px, 30%) 6px 1fr; grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.painel { background: var(--surface-page); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.aba-barra { display: flex; align-items: stretch; gap: 2px; height: 30px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--surface-alt); flex: none; }
+.aba-barra .aba { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 10px; color: var(--ink-muted); font-weight: 500; }
+.aba-barra .aba[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--teal); }
+.aba-barra .esp { flex: 1; }
+.divisor { background: var(--surface-dark); cursor: col-resize; }
+.divisor.h { cursor: row-resize; }
+
+/* projeto */
+#busca { margin: 8px; padding: 5px 8px; background: var(--surface-dark); border: 1px solid var(--line); border-radius: 6px; flex: none; }
+#arvore { overflow: auto; flex: 1; padding: 0 0 12px; }
+#arvore ul { list-style: none; margin: 0; padding: 0; }
+#arvore .linha { display: flex; align-items: center; gap: 6px; padding: 3px 8px; cursor: pointer; white-space: nowrap; border-radius: 4px; margin: 0 4px; }
+#arvore .linha:hover { background: var(--surface-card); }
+#arvore .linha.ativa { background: var(--teal-soft); color: var(--teal-strong); }
+#arvore .seta { width: 10px; color: var(--ink-muted); flex: none; transition: transform .12s; }
+#arvore li.aberta > .linha .seta { transform: rotate(90deg); }
+#arvore li:not(.aberta) > ul { display: none; }
+#arvore .ico { width: 14px; height: 14px; flex: none; }
+#arvore .caminho { color: var(--ink-muted); font-size: 11px; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; }
+.vazio { padding: 24px 16px; color: var(--ink-muted); }
+
+/* monitor */
+#monitor { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: #000; overflow: hidden; }
+#monitor video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+#monitor.com-video video { display: block; }
+#monitor.com-video #soltar { display: none; }
+#soltar { border: 1.5px dashed var(--line); border-radius: 10px; padding: 28px 32px; text-align: center; color: var(--ink-muted); max-width: 360px; }
+#soltar strong { color: var(--ink); display: block; margin-bottom: 4px; font-weight: 600; }
+#monitor.arrastando #soltar, #monitor.arrastando { outline: 2px solid var(--teal); outline-offset: -6px; }
+.transporte { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line); background: var(--surface-alt); flex: none; }
+#tc { font: 500 18px var(--mono); color: var(--amber-strong); letter-spacing: .5px; }
+.transporte .esp { flex: 1; }
+.offset { display: flex; align-items: center; gap: 6px; }
+.offset input { width: 104px; padding: 2px 6px; background: var(--surface-dark); border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); }
+
+/* cue sheet */
+#cue { flex: 1; min-height: 0; display: none; flex-direction: column; }
+#cue.visivel { display: flex; }
+#monitorPainel.oculto { display: none; }
+.cue-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); font: 12px var(--mono); cursor: pointer; background: none; }
+.chip[aria-pressed="true"] { background: var(--teal-fill); border-color: var(--teal-fill); color: #fff; }
+.cue-ctl label { display: flex; align-items: center; gap: 5px; color: var(--ink-muted); }
+.cue-ctl input[type=number] { width: 48px; padding: 1px 4px; background: var(--surface-dark); border: 1px solid var(--line); border-radius: 4px; }
+#cueTabela { overflow: auto; flex: 1; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface-alt); font-weight: 600; font-size: 12px; color: var(--ink-muted); z-index: 1; }
+td.num, th.num { font-family: var(--mono); }
+td.nome { white-space: normal; min-width: 180px; }
+td.nome small { display: block; color: var(--ink-muted); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--surface-card); }
+tbody tr.sel { background: var(--teal-soft); }
+button.tirar { padding: 0 7px; line-height: 18px; border-radius: 4px; color: var(--ink-muted); background: none; }
+button.tirar:hover { color: var(--alert); border-color: var(--alert); }
+#cueAjustes button { padding: 0 6px; font-size: 12px; }
+.dica { padding: 20px 14px; color: var(--ink-muted); }
+
+/* timeline */
+#tl { background: var(--surface-page); display: flex; flex-direction: column; min-height: 0; }
+#tlBarra { display: flex; align-items: center; gap: 12px; }
+#tlNome { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tlArea { position: relative; flex: 1; min-height: 0; }
+#tlCanvas { position: absolute; inset: 0 14px 0 0; width: calc(100% - 14px); height: 100%; display: block; cursor: default; }
+/* barra de rolagem vertical das trilhas: nativa, um "espaçador" da altura de todas as trilhas por dentro */
+#tlRolagem { position: absolute; top: 26px; right: 0; bottom: 0; width: 14px; overflow-y: auto; overflow-x: hidden; background: var(--surface-dark); }
+#tlRolagem div { width: 1px; }
+#nav { height: 16px; flex: none; position: relative; background: var(--surface-dark); border-top: 1px solid var(--line); }
+#navJanela { position: absolute; top: 2px; bottom: 2px; background: var(--slate-fill); border-radius: 6px; cursor: grab; min-width: 12px; }
+#navJanela::before, #navJanela::after { content: ""; position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; border-radius: 6px; background: var(--slate); }
+#navJanela::before { left: 0; } #navJanela::after { right: 0; }
+#dicaSeg { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 420px; display: none; box-shadow: 0 6px 20px #0008; }
+#dicaSeg b { display: block; font-weight: 600; word-break: break-all; }
+#dicaSeg span { display: block; color: var(--ink-muted); font: 12px var(--mono); }
+
+/* carregando */
+#pergunta { position: fixed; inset: 0; background: #0b1513b3; display: none; place-items: center; z-index: 25; }
+#pergunta.visivel { display: grid; }
+#pergunta > div { background: var(--surface-card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(440px, 90vw); box-shadow: 0 12px 40px #000a; }
+#pergunta p { margin: 0 0 14px; font-size: 14px; }
+#perguntaBotoes { display: flex; gap: 8px; justify-content: flex-end; }
+#carga { position: fixed; inset: 0; background: #0b1513d9; display: none; place-items: center; z-index: 20; }
+#carga.visivel { display: grid; }
+#carga div { width: min(420px, 80vw); }
+#carga p { margin: 0 0 10px; }
+.barra { height: 6px; background: var(--surface-card); border-radius: 3px; overflow: hidden; }
+.barra i { display: block; height: 100%; width: 0; background: var(--teal); transition: width .1s; }
+#solto { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: #0b1513cc; border: 3px dashed var(--teal); font: 600 22px var(--display); }
+#solto.visivel { display: grid; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Leitor <b>PRPROJ</b></h1>
+  <button class="pri" id="abrir">Abrir projeto…</button>
+  <input type="file" id="arqProjeto" accept=".prproj" hidden>
+  <span id="info" class="muted">Abra um projeto do Premiere (.prproj). Ele é lido aqui, no navegador; nada é enviado.</span>
+</header>
+
+<main>
+  <section class="painel" aria-label="Projeto">
+    <div class="aba-barra"><button class="aba" aria-selected="true">Projeto</button></div>
+    <input id="busca" type="search" placeholder="Buscar timeline…" disabled>
+    <div id="arvore"><div class="vazio">As timelines do projeto aparecem aqui, nas mesmas pastas (bins).</div></div>
+  </section>
+  <div class="divisor" id="divV" role="separator" aria-orientation="vertical"></div>
+  <section class="painel" aria-label="Monitor e cue sheet">
+    <div class="aba-barra" role="tablist">
+      <button class="aba" role="tab" id="abaMonitor" aria-selected="true">Monitor</button>
+      <button class="aba" role="tab" id="abaCue" aria-selected="false">Cue sheet</button>
+      <span class="esp"></span>
+    </div>
+    <div id="monitorPainel" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div id="monitor">
+        <video id="video" preload="auto"></video>
+        <div id="soltar">
+          <strong>Anexar o vídeo exportado</strong>
+          Arraste aqui o MP4 (H.264) desta timeline, ou <button id="escolherVideo">escolha o arquivo</button>.
+          O vídeo acompanha o cursor da timeline.
+          <input type="file" id="arqVideo" accept=".mp4,video/mp4" hidden>
+        </div>
+      </div>
+      <div class="transporte">
+        <button id="play" title="Tocar / pausar (espaço)" disabled>▶</button>
+        <span id="tc" class="mono">--:--:--:--</span>
+        <span class="esp"></span>
+        <label class="offset muted" title="TC da timeline em que o primeiro quadro do vídeo exportado começa">
+          o vídeo começa em <input id="offsetVideo" value="" placeholder="00:00:00:00">
+        </label>
+        <button id="trocarVideo" title="Trocar ou retirar o vídeo" disabled>Trocar vídeo</button>
+      </div>
+    </div>
+    <div id="cue">
+      <div class="cue-ctl">
+        <span class="muted">Trilhas de música:</span>
+        <div class="chips" id="cueTrilhas"></div>
+        <span class="muted">Juntar:</span>
+        <div class="chips" id="cueAgrupar" role="group" aria-label="Juntar">
+          <button class="chip" data-agrupar="nenhum" aria-pressed="false" title="Uma linha por pedaço de áudio">cada pedaço</button>
+          <button class="chip" data-agrupar="colados" aria-pressed="true" title="Os cortes seguidos do mesmo áudio (e o par L/R) viram uma linha">pedaços colados</button>
+          <button class="chip" data-agrupar="audio" aria-pressed="false" title="Todos os usos do mesmo áudio na timeline viram uma linha, com a duração somada">um por áudio</button>
+        </div>
+        <label><input type="checkbox" id="cueDesl"> incluir clipes desligados</label>
+        <span id="cueAjustes" class="muted"></span>
+        <button id="desmarcarCue" class="desmarcar" title="Tira tudo da cue sheet desta timeline: trilhas marcadas e clipes escolhidos" disabled>Desmarcar tudo</button>
+        <span class="esp" style="flex:1"></span>
+        <button id="cueCopiar">Copiar</button>
+        <button id="cueCSV" class="pri">Baixar CSV</button>
+      </div>
+      <div id="cueTabela"><div class="dica">Abra uma timeline e marque as trilhas de música (aqui ou clicando no nome da trilha na timeline).</div></div>
+    </div>
+  </section>
+</main>
+
+<div class="divisor h" id="divH" role="separator" aria-orientation="horizontal"></div>
+
+<section id="tl" aria-label="Timeline">
+  <div class="aba-barra" id="tlBarra">
+    <span id="tlNome" class="muted">Nenhuma timeline aberta</span>
+    <span class="esp" style="flex:1"></span>
+    <span class="muted">clique: põe/tira da lista · arrastar: laço (Alt tira) · régua: agulha · roda: tempo · Shift/nomes: trilhas · Ctrl: zoom</span>
+    <button id="desmarcarTl" class="desmarcar" title="Tira tudo da cue sheet desta timeline: trilhas marcadas e clipes escolhidos" disabled>Desmarcar tudo</button>
+    <button id="zoomMenos" title="Afastar (-)">−</button>
+    <button id="zoomTudo" title="Ver a timeline inteira (\)">Tudo</button>
+    <button id="zoomMais" title="Aproximar (+)">+</button>
+  </div>
+  <div id="tlArea"><canvas id="tlCanvas"></canvas><div id="tlRolagem"><div id="tlEspaco"></div></div></div>
+  <div id="nav"><div id="navJanela"></div></div>
+</section>
+
+<div id="dicaSeg"></div>
+<div id="carga"><div><p id="cargaTexto">Lendo o projeto…</p><div class="barra"><i id="cargaBarra"></i></div></div></div>
+<div id="solto">Solte o arquivo</div>
+<div id="pergunta" role="dialog" aria-modal="true"><div><p id="perguntaTexto"></p><div id="perguntaBotoes"></div></div></div>
+
+<script type="module">
+// Leitor de .prproj em fluxo — o mesmo código roda no navegador (a página) e no Node (os testes).
+//
+// O .prproj é gzip(XML) e o XML é um grafo PLANO de objetos (filhos diretos de <PremiereData>) que se
+// apontam por ObjectRef/ObjectURef. Um projeto real chega a 845 MB de XML (51 MB compactado), então NÃO
+// dá para usar DOMParser: o scanner abaixo isola cada objeto de topo, guarda só os tipos que a página usa
+// e só os campos de que ela precisa. Estruturas: bancodedadosnles/protocolos/prproj/ (README, estruturas.md,
+// escrita.md §9 bins e §11 ZeroPoint).
+
+const TICKS_POR_SEGUNDO = 254016000000;
+
+const INTERESSA = new Set([
+  'Project', 'RootProjectItem', 'BinProjectItem', 'ClipProjectItem', 'MasterClip',
+  'Sequence', 'VideoTrackGroup', 'AudioTrackGroup', 'VideoClipTrack', 'AudioClipTrack',
+  'VideoClipTrackItem', 'AudioClipTrackItem', 'SubClip', 'VideoClip', 'AudioClip',
+  'VideoMediaSource', 'AudioMediaSource', 'VideoSequenceSource', 'AudioSequenceSource', 'Media',
+]);
+
+// ---------- mini parser de UM objeto de topo (texto pequeno, já isolado) ----------
+function parseElemento(txt) {
+  const raiz = { tag: '#', filhos: [], texto: '' };
+  const pilha = [raiz];
+  let i = 0;
+  for (;;) {
+    const lt = txt.indexOf('<', i);
+    if (lt < 0) break;
+    const topo = pilha[pilha.length - 1];
+    if (lt > i && topo !== raiz) topo.texto += txt.slice(i, lt);
+    const gt = txt.indexOf('>', lt);
+    if (gt < 0) break;
+    const c = txt.charCodeAt(lt + 1);
+    if (c === 47) { if (pilha.length > 1) pilha.pop(); i = gt + 1; continue; }
+    if (c === 33 || c === 63) { i = gt + 1; continue; }
+    const auto = txt.charCodeAt(gt - 1) === 47;
+    const corpo = txt.slice(lt + 1, auto ? gt - 1 : gt);
+    const sp = corpo.search(/\s/);
+    const no = { tag: sp < 0 ? corpo : corpo.slice(0, sp), attrs: {}, filhos: [], texto: '' };
+    if (sp >= 0) {
+      const re = /([\w:.-]+)="([^"]*)"/g; let m;
+      while ((m = re.exec(corpo))) no.attrs[m[1]] = m[2];
+    }
+    topo.filhos.push(no);
+    if (!auto) pilha.push(no);
+    i = gt + 1;
+  }
+  return raiz.filhos[0] || null;
+}
+
+const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+const desescapar = (s) => (s.indexOf('&') < 0 ? s : s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e) => {
+  const t = ENT[e.toLowerCase()];
+  if (t) return t;
+  return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+}));
+
+function todos(el, caminho) {
+  let atual = [el];
+  for (const p of caminho.split('/')) {
+    const prox = [];
+    for (const a of atual) for (const f of a.filhos) if (f.tag === p) prox.push(f);
+    atual = prox;
+    if (!atual.length) break;
+  }
+  return atual;
+}
+const no = (el, c) => todos(el, c)[0] || null;
+const txt = (el, c) => { const x = no(el, c); return x ? desescapar(x.texto.trim()) : null; };
+const num = (el, c) => { const t = txt(el, c); return t == null || t === '' ? null : Number(t); };
+const refDe = (x) => (x ? (x.attrs.ObjectRef ?? x.attrs.ObjectURef ?? null) : null);
+const ref = (el, c) => refDe(no(el, c));
+
+// ---------- extração por tipo: só os campos de que a página precisa ----------
+function extrair(el) {
+  const id = el.attrs.ObjectUID ?? el.attrs.ObjectID;
+  switch (el.tag) {
+    case 'Project':
+      return { id, criado: txt(el, 'Node/Properties/MZ.BuildVersion.Created'), modificado: txt(el, 'Node/Properties/MZ.BuildVersion.Modified') };
+    case 'RootProjectItem': case 'BinProjectItem':
+      return { id, nome: txt(el, 'ProjectItem/Name'), itens: todos(el, 'ProjectItemContainer/Items/Item').map(refDe) };
+    case 'ClipProjectItem':
+      return { id, nome: txt(el, 'ProjectItem/Name'), master: ref(el, 'MasterClip') };
+    case 'MasterClip':
+      return { id, clips: todos(el, 'Clips/Clip').map(refDe) };
+    case 'Sequence':
+      return {
+        id, nome: txt(el, 'Name'), zero: num(el, 'Node/Properties/MZ.ZeroPoint') || 0,
+        formatoTC: num(el, 'Node/Properties/MZ.Sequence.VideoTimeDisplayFormat'),
+        grupos: todos(el, 'TrackGroups/TrackGroup').map((g) => ref(g, 'Second')),
+      };
+    case 'VideoTrackGroup': case 'AudioTrackGroup':
+      return { id, trilhas: todos(el, 'TrackGroup/Tracks/Track').map(refDe), quadro: num(el, 'TrackGroup/FrameRate'), rect: txt(el, 'FrameRect') };
+    case 'VideoClipTrack': case 'AudioClipTrack':
+      return {
+        id, nome: txt(el, 'ClipTrack/Track/Name'),   // ⚠️ só aparece em trilha renomeada (a medir num projeto que tenha)
+        itens: todos(el, 'ClipTrack/ClipItems/TrackItems/TrackItem').map(refDe),
+      };
+    case 'VideoClipTrackItem': case 'AudioClipTrackItem':
+      return {
+        id, ini: num(el, 'ClipTrackItem/TrackItem/Start'), fim: num(el, 'ClipTrackItem/TrackItem/End'),
+        sub: ref(el, 'ClipTrackItem/SubClip'), desligado: txt(el, 'ClipTrackItem/IsMuted') === 'true',
+      };
+    case 'SubClip':
+      return { id, nome: txt(el, 'Name'), clip: ref(el, 'Clip') };
+    case 'VideoClip': case 'AudioClip':
+      return { id, fonte: ref(el, 'Clip/Source'), entra: num(el, 'Clip/InPoint') };
+    case 'VideoMediaSource': case 'AudioMediaSource':
+      return { id, media: ref(el, 'MediaSource/Media') };
+    case 'VideoSequenceSource': case 'AudioSequenceSource':
+      return { id, seq: ref(el, 'SequenceSource/Sequence') };
+    case 'Media':
+      return { id, titulo: txt(el, 'Title'), caminho: txt(el, 'ActualMediaFilePath') || txt(el, 'FilePath') };
+  }
+  return null;
+}
+
+// ---------- o scanner em fluxo: isola os filhos diretos de <PremiereData> ----------
+function criarLeitor() {
+  const objetos = new Map();
+  let buf = '';
+  let varrido = 0;        // até onde o buf já foi varrido (não recontar a profundidade)
+  let prof = 0;
+  let inicioTopo = -1;
+  let lidos = 0;
+
+  function fecharTopo(raw) {
+    const el = parseElemento(raw);
+    const o = el && extrair(el);
+    if (o && o.id != null) { o.t = el.tag; objetos.set(o.id, o); }
+  }
+
+  function processar() {
+    let pos = varrido;
+    for (;;) {
+      const lt = buf.indexOf('<', pos);
+      if (lt < 0) { pos = buf.length; break; }
+      const gt = buf.indexOf('>', lt);
+      if (gt < 0) { pos = lt; break; }                    // tag cortada: espera o próximo pedaço
+      const c = buf.charCodeAt(lt + 1);
+      if (c === 63 || c === 33) { pos = gt + 1; continue; }
+      if (c === 47) {
+        prof--;
+        if (prof === 1 && inicioTopo >= 0) { fecharTopo(buf.slice(inicioTopo, gt + 1)); inicioTopo = -1; }
+        pos = gt + 1; continue;
+      }
+      const auto = buf.charCodeAt(gt - 1) === 47;
+      if (prof === 1) {
+        let f = lt + 1;
+        while (f < gt) { const k = buf.charCodeAt(f); if (k === 32 || k === 9 || k === 10 || k === 13 || k === 47) break; f++; }
+        if (INTERESSA.has(buf.slice(lt + 1, f))) {
+          if (auto) fecharTopo(buf.slice(lt, gt + 1)); else inicioTopo = lt;
+        }
+      }
+      if (!auto) prof++;
+      pos = gt + 1;
+    }
+    const corte = inicioTopo >= 0 ? inicioTopo : pos;
+    if (inicioTopo >= 0) inicioTopo -= corte;
+    varrido = pos - corte;
+    buf = buf.slice(corte);
+  }
+
+  return {
+    push(pedaco) { lidos += pedaco.length; buf += pedaco; processar(); },
+    get lidos() { return lidos; },
+    fim() { buf = ''; return montarProjeto(objetos); },
+  };
+}
+
+// Navegador: lê um File (gzip ou XML puro) e devolve o projeto. aoProgresso(fração 0..1 dos bytes do arquivo).
+async function lerArquivo(file, aoProgresso) {
+  const cab = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  const gz = cab[0] === 0x1f && cab[1] === 0x8b;
+  let bytes = 0;
+  const contar = new TransformStream({ transform(ch, ctl) { bytes += ch.byteLength; aoProgresso?.(bytes / file.size); ctl.enqueue(ch); } });
+  let fluxo = file.stream().pipeThrough(contar);
+  if (gz) fluxo = fluxo.pipeThrough(new DecompressionStream('gzip'));
+  fluxo = fluxo.pipeThrough(new TextDecoderStream('utf-8'));
+  const leitor = criarLeitor();
+  const r = fluxo.getReader();
+  let folga = performance.now();
+  for (;;) {
+    const { value, done } = await r.read();
+    if (done) break;
+    leitor.push(value);
+    // devolve a vez ao navegador de tempos em tempos, senão a barra de progresso não se desenha
+    if (performance.now() - folga > 60) { await new Promise((ok) => setTimeout(ok, 0)); folga = performance.now(); }
+  }
+  return leitor.fim();
+}
+
+// ---------- montagem: bins → sequências → trilhas → segmentos ----------
+function montarProjeto(objetos) {
+  const O = (id) => (id == null ? null : objetos.get(id) || null);
+  let projeto = null, raiz = null;
+  for (const o of objetos.values()) {
+    if (o.t === 'Project' && !projeto) projeto = o;
+    if (o.t === 'RootProjectItem' && !raiz) raiz = o;
+  }
+
+  // ClipProjectItem → MasterClip → Clip → (Video|Audio)SequenceSource → Sequence
+  function seqDoMaster(m) {
+    for (const cid of m?.clips || []) {
+      const s = O(O(O(cid)?.fonte)?.seq);
+      if (s?.t === 'Sequence') return s;
+    }
+    return null;
+  }
+
+  // TrackItem → SubClip → Clip → MediaSource → Media   (ou → SequenceSource → Sequence aninhada)
+  function segmento(item) {
+    const sub = O(item.sub);
+    const clip = O(sub?.clip);
+    const fonte = O(clip?.fonte);
+    const media = O(fonte?.media);
+    const nest = O(fonte?.seq);
+    return {
+      ini: item.ini, fim: item.fim, entra: clip?.entra ?? 0,
+      nome: sub?.nome || media?.titulo || nest?.nome || '(sem nome)',
+      arquivo: media?.titulo ?? null, caminho: media?.caminho ?? null,
+      nest: nest?.t === 'Sequence' ? nest.id : null,
+      desligado: item.desligado,
+    };
+  }
+
+  const cache = new Map();
+  function sequencia(id) {
+    const seq = O(id);
+    if (!seq || seq.t !== 'Sequence') return null;
+    if (cache.has(id)) return cache.get(id);
+    const s = { id, nome: seq.nome, zero: seq.zero, formatoTC: seq.formatoTC, quadro: null, rect: null, duracao: 0, video: [], audio: [] };
+    for (const gid of seq.grupos) {
+      const g = O(gid);
+      if (!g || (g.t !== 'VideoTrackGroup' && g.t !== 'AudioTrackGroup')) continue;
+      const video = g.t === 'VideoTrackGroup';
+      if (video) { s.quadro = g.quadro; s.rect = g.rect; }
+      g.trilhas.forEach((tid, i) => {
+        const tr = O(tid);
+        if (!tr) return;
+        const segs = [];
+        for (const iid of tr.itens) {
+          const it = O(iid);
+          if (it && (it.t === 'VideoClipTrackItem' || it.t === 'AudioClipTrackItem') && it.ini != null) segs.push(segmento(it));
+        }
+        segs.sort((a, b) => a.ini - b.ini);
+        for (const x of segs) if (x.fim > s.duracao) s.duracao = x.fim;
+        (video ? s.video : s.audio).push({ rotulo: (video ? 'V' : 'A') + (i + 1), nome: tr.nome, segmentos: segs });
+      });
+    }
+    if (!s.quadro) s.quadro = TICKS_POR_SEGUNDO / 24;
+    cache.set(id, s);
+    return s;
+  }
+
+  // Árvore de bins só com sequências; bin sem sequência nenhuma por baixo some.
+  let total = 0;
+  function bin(b, vistos) {
+    if (vistos.has(b.id)) return null;
+    vistos.add(b.id);
+    const filhos = [];
+    for (const iid of b.itens) {
+      const it = O(iid);
+      if (it?.t === 'BinProjectItem') { const sb = bin(it, vistos); if (sb && sb.filhos.length) filhos.push(sb); }
+      else if (it?.t === 'ClipProjectItem') {
+        const seq = seqDoMaster(O(it.master));
+        // o nome do ClipProjectItem fica VELHO (o do clipe/da cópia de origem): o painel mostra o Name da Sequence.
+        // Medido num projeto real (Premiere 26.0.2): 23 de 350 divergem (o item guarda o nome antigo, ex. "… Copy 01").
+        if (seq) { filhos.push({ tipo: 'seq', nome: seq.nome || it.nome || '(sem nome)', seq: seq.id }); total++; }
+      }
+    }
+    filhos.sort((x, y) => (x.tipo === y.tipo ? x.nome.localeCompare(y.nome, 'pt-BR', { numeric: true }) : x.tipo === 'bin' ? -1 : 1));
+    return { tipo: 'bin', nome: b.nome || 'Projeto', filhos };
+  }
+  const arvore = raiz ? bin(raiz, new Set()) : { tipo: 'bin', nome: 'Projeto', filhos: [] };
+  // os objetos ficam na memória: cada sequência é montada sob demanda, quando o usuário a abre
+
+  return {
+    versao: projeto ? { criado: projeto.criado, modificado: projeto.modificado } : null,
+    arvore, totalSequencias: total, sequencia,
+  };
+}
+
+// ---------- tempo ----------
+function fpsDe(s) { return TICKS_POR_SEGUNDO / s.quadro; }
+
+// TC non-drop a partir de ticks da timeline (o ZeroPoint soma o TC inicial da sequência).
+// ⚠️ Drop-frame: o enum de MZ.Sequence.VideoTimeDisplayFormat não está mapeado no banco (prproj/fontes.md).
+function tcDe(s, ticks, { absoluto = true } = {}) {
+  const base = Math.round(fpsDe(s));
+  let q = Math.round(((absoluto ? s.zero : 0) + ticks) / s.quadro);
+  const neg = q < 0; if (neg) q = -q;
+  const f = q % base, seg = Math.floor(q / base);
+  const p = (n) => String(n).padStart(2, '0');
+  return (neg ? '-' : '') + `${p(Math.floor(seg / 3600))}:${p(Math.floor(seg / 60) % 60)}:${p(seg % 60)}:${p(f)}`;
+}
+
+// ---------- cue sheet ----------
+// Achata os nests (posição na timeline de cima, recortada pela janela do item) e junta os usos do mesmo
+// arquivo que se encostam/sobrepõem (a mesma música cortada em pedaços, ou o par L/R em duas trilhas).
+// Cada pedaço de áudio tem uma CHAVE estável: "t<trilha>@<início>" na timeline de cima e, dentro de nest,
+// a chave do nest + ">t<trilha>@<início>" (o mesmo nest usado duas vezes dá chaves diferentes). É ela que a
+// página usa para pôr ou tirar um pedaço da cue sheet.
+function achatarAudio(projeto, seqId, { trilhas = null, profMax = 8 } = {}) {
+  const raiz = projeto.sequencia(seqId);
+  const out = [];
+  function descer(s, desloc, janIni, janFim, caminhoNest, rotulos, prof, pilha, prefixo) {
+    s.audio.forEach((tr, i) => {
+      if (prof === 0 && trilhas && !trilhas.includes(i)) return;
+      for (const g of tr.segmentos) {
+        const ini = Math.max(g.ini + desloc, janIni), fim = Math.min(g.fim + desloc, janFim);
+        if (fim <= ini) continue;
+        const rot = prof === 0 ? tr.rotulo : rotulos;
+        const chave = (prefixo ? prefixo + '>' : '') + `t${i}@${g.ini}`;
+        if (g.nest) {
+          if (prof >= profMax || pilha.includes(g.nest)) continue;
+          const n = projeto.sequencia(g.nest);
+          if (!n) continue;
+          // o item mostra o nest a partir de `entra` (tempo do nest): t_nest = t_cima - g.ini + entra
+          descer(n, g.ini + desloc - g.entra, ini, fim, [...caminhoNest, n.nome], rot, prof + 1, [...pilha, g.nest], chave);
+        } else {
+          out.push({ ini, fim, nome: g.nome, arquivo: g.arquivo, caminho: g.caminho, trilha: rot, nest: caminhoNest.join(' › '), desligado: g.desligado, chave });
+        }
+      }
+    });
+  }
+  descer(raiz, 0, -Infinity, Infinity, [], null, 0, [raiz.id], '');
+  return out;
+}
+
+// incluir(uso) → true/false decide pedaço a pedaço (a página: trilhas marcadas + ajustes por clique); sem ele, `trilhas`.
+// agrupar (decisão do autor, 2026-12-01 — "tudo ou nada", não um número de quadros):
+//   'nenhum'  → uma linha por pedaço;
+//   'colados' → os pedaços do mesmo áudio que se encostam ou sobrepõem (cortes seguidos, o par L/R) viram uma linha;
+//   'audio'   → TODOS os usos do mesmo áudio na timeline viram uma linha: 1ª entrada, última saída, duração SOMADA
+//               (a dos usos já colados, para o L/R não contar duas vezes) e o número de usos.
+function cueSheet(projeto, seqId, { trilhas = null, incluir = null, agrupar = 'colados', incluirDesligados = false } = {}) {
+  const s = projeto.sequencia(seqId);
+  const tol = s.quadro;                          // "colado" = até 1 quadro de folga
+  const usos = achatarAudio(projeto, seqId, { trilhas: incluir ? null : trilhas }).filter((u) => (incluirDesligados || !u.desligado) && (!incluir || incluir(u)));
+  const porAudio = new Map();
+  for (const u of usos) {
+    const k = u.caminho || u.arquivo || u.nome;
+    if (!porAudio.has(k)) porAudio.set(k, []);
+    porAudio.get(k).push(u);
+  }
+  const novo = (u, k) => ({ ...u, audio: k, trilhas: new Set([u.trilha]), nests: new Set(u.nest ? [u.nest] : []), pedacos: 1, chaves: [u.chave], usos: 1, soma: u.fim - u.ini });
+  const somar = (cur, u) => { cur.trilhas.add(u.trilha); if (u.nest) cur.nests.add(u.nest); cur.pedacos++; cur.chaves.push(u.chave); };
+  const linhas = [];
+  for (const [k, lista] of porAudio) {
+    lista.sort((a, b) => a.ini - b.ini);
+    // 1) pedaços colados
+    const colados = [];
+    for (const u of lista) {
+      const cur = colados[colados.length - 1];
+      if (agrupar !== 'nenhum' && cur && u.ini <= cur.fim + tol) { cur.fim = Math.max(cur.fim, u.fim); somar(cur, u); cur.soma = cur.fim - cur.ini; }
+      else colados.push(novo(u, k));
+    }
+    if (agrupar !== 'audio') { linhas.push(...colados); continue; }
+    // 2) um por áudio
+    const um = colados[0];
+    for (const c of colados.slice(1)) {
+      um.fim = Math.max(um.fim, c.fim); um.soma += c.soma; um.usos++;
+      for (const t of c.trilhas) um.trilhas.add(t);
+      for (const n of c.nests) um.nests.add(n);
+      um.pedacos += c.pedacos; um.chaves.push(...c.chaves);
+    }
+    linhas.push(um);
+  }
+  linhas.sort((a, b) => a.ini - b.ini || a.nome.localeCompare(b.nome));
+  return linhas.map((l, i) => ({
+    n: i + 1, nome: l.nome, arquivo: l.arquivo, caminho: l.caminho, audio: l.audio,
+    ini: l.ini, fim: l.fim, entrada: tcDe(s, l.ini), saida: tcDe(s, l.fim), duracao: tcDe(s, l.soma, { absoluto: false }),
+    trilhas: [...l.trilhas].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1))).join(' '),
+    nest: [...l.nests].join(' · '), pedacos: l.pedacos, usos: l.usos, chaves: l.chaves,
+  }));
+}
+
+function cueSheetCSV(linhas) {
+  const esc = (v) => { const t = String(v ?? ''); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const cab = ['#', 'Faixa', 'Arquivo', 'Entrada', 'Saída', 'Duração', 'Usos', 'Trilhas', 'Dentro do nest', 'Caminho'];
+  const corpo = linhas.map((l) => [l.n, l.nome, l.arquivo, l.entrada, l.saida, l.duracao, l.usos, l.trilhas, l.nest, l.caminho].map(esc).join(';'));
+  return '﻿' + [cab.join(';'), ...corpo].join('\r\n');   // BOM + ";" para o Excel em português abrir certo
+}
+
+// A página: painel de projeto (bins → timelines), monitor com o MP4 anexado, timeline só de leitura e cue sheet.
+// Depende das funções do leitor-prproj.js, que o montar.mjs cola antes deste arquivo no mesmo <script type=module>.
+
+const $ = (id) => document.getElementById(id);
+const TPS = TICKS_POR_SEGUNDO;
+
+const estado = {
+  projeto: null, nomeArquivo: '',
+  pilha: [],                 // sequências abertas (a última é a visível; as anteriores, de onde se desceu num nest)
+  s: null,                   // a sequência visível (montada)
+  t0: 0, ppt: 1e-9, scrollY: 0,
+  cursor: 0,                 // posição do cursor em ticks da timeline (0 = início da sequência)
+  cueTrilhas: new Map(),     // seqId → Set(índice da trilha de áudio)
+  cueAjustes: new Map(),     // seqId → Map(chave do pedaço → true/false): o clique num clipe ou o × da lista, por cima das trilhas
+  mapaCue: null,             // cache: chave do clipe da timeline de cima → {dentro, total} pedaços na cue sheet
+  destaque: null,            // chave do arquivo destacado pela cue sheet
+  agrupar: 'colados',        // cue sheet: 'nenhum' | 'colados' | 'audio'
+  offsetVideo: 0,            // ticks da timeline em que o vídeo anexado começa
+  videoUrl: null,
+};
+
+// ---------- carregar o projeto ----------
+async function abrirProjeto(file) {
+  $('carga').classList.add('visivel');
+  $('cargaTexto').textContent = `Lendo ${file.name}…`;
+  $('cargaBarra').style.width = '0';
+  const t = performance.now();
+  try {
+    estado.projeto = null; estado.pilha = []; estado.s = null; estado.cueTrilhas.clear();
+    const p = await lerArquivo(file, (f) => { $('cargaBarra').style.width = (f * 100).toFixed(1) + '%'; });
+    estado.projeto = p; estado.nomeArquivo = file.name;
+    const v = p.versao?.modificado?.split(' ')[0] ?? '?';
+    $('info').innerHTML = `<b>${esc(file.name)}</b> <span class="muted">· salvo no Premiere ${esc(v)} · ${p.totalSequencias} timelines · lido em ${((performance.now() - t) / 1000).toFixed(1)} s</span>`;
+    $('busca').disabled = false; $('busca').value = '';
+    desenharArvore();
+    $('tlNome').textContent = 'Escolha uma timeline no painel Projeto';
+    desenhar(); desenharCue();
+  } catch (e) {
+    console.error(e);
+    $('info').innerHTML = `<span style="color:var(--alert)">Não consegui ler ${esc(file.name)}: ${esc(e.message || String(e))}</span>`;
+  } finally {
+    $('carga').classList.remove('visivel');
+  }
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ICO_BIN = '<svg class="ico" viewBox="0 0 16 16"><path d="M1.5 3.5h5l1.5 1.5h6.5v8h-13z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+const ICO_SEQ = '<svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 6.5h5M6 9.5h6" stroke="var(--teal)" stroke-width="1.6"/></svg>';
+
+// ---------- painel Projeto ----------
+function desenharArvore() {
+  const p = estado.projeto;
+  const caixa = $('arvore');
+  if (!p) return;
+  const q = $('busca').value.trim().toLocaleLowerCase('pt-BR');
+  // A busca mantém as PASTAS (são elas que dizem qual timeline é o quê): só os ramos com resultado, já abertos.
+  // Pasta cujo nome bate entra inteira.
+  const bate = (nome) => nome.toLocaleLowerCase('pt-BR').includes(q);
+  function podar(b) {
+    const filhos = [];
+    for (const f of b.filhos) {
+      if (f.tipo === 'bin') { const sub = bate(f.nome) ? f : podar(f); if (sub.filhos.length) filhos.push(sub); }
+      else if (bate(f.nome)) filhos.push(f);
+    }
+    return { ...b, filhos };
+  }
+  const arvore = q ? podar(p.arvore) : p.arvore;
+  if (!arvore.filhos.length) {
+    caixa.innerHTML = `<div class="vazio">${q ? 'Nenhuma timeline ou pasta com esse nome.' : 'Este projeto não tem nenhuma timeline.'}</div>`;
+  } else {
+    const html = (b) => '<ul>' + b.filhos.map((f) => f.tipo === 'bin'
+      ? `<li${q ? ' class="aberta"' : ''}><div class="linha" data-bin><span class="seta">▸</span>${ICO_BIN}<span>${esc(f.nome)}</span><span class="caminho">${contar(f)}</span></div>${html(f)}</li>`
+      : `<li><div class="linha" data-seq="${esc(f.seq)}" data-nome="${esc(f.nome)}"><span class="seta"></span>${ICO_SEQ}<span>${esc(f.nome)}</span></div></li>`).join('') + '</ul>';
+    caixa.innerHTML = html(arvore);
+    caixa.querySelectorAll('ul ul').forEach((ul) => { ul.style.paddingLeft = '14px'; });   // recuo por nível
+  }
+  marcarAtiva();
+}
+function contar(b) { let n = 0; for (const f of b.filhos) n += f.tipo === 'bin' ? contar(f) : 1; return n; }
+function marcarAtiva() {
+  const id = estado.pilha[0];
+  $('arvore').querySelectorAll('.linha[data-seq]').forEach((l) => l.classList.toggle('ativa', l.dataset.seq === id));
+}
+$('arvore').addEventListener('click', (ev) => {
+  const l = ev.target.closest('.linha');
+  if (!l) return;
+  if ('bin' in l.dataset) l.parentElement.classList.toggle('aberta');
+  else if (l.dataset.seq) abrirSequencia(l.dataset.seq, true);
+});
+$('busca').addEventListener('input', desenharArvore);
+
+// ---------- abrir uma timeline ----------
+function abrirSequencia(id, raiz) {
+  const s = estado.projeto?.sequencia(id);
+  if (!s) return;
+  if (raiz) estado.pilha = [id]; else estado.pilha.push(id);
+  estado.s = s; estado.cursor = 0; estado.scrollY = 0; estado.destaque = null;
+  estado.offsetVideo = 0;
+  $('offsetVideo').value = tcDe(s, 0);
+  if (!estado.cueTrilhas.has(id)) estado.cueTrilhas.set(id, new Set());
+  if (!estado.cueAjustes.has(id)) estado.cueAjustes.set(id, new Map());
+  estado.mapaCue = null;
+  marcarAtiva(); atualizarTitulo(); ajustarTudo(); mudouCue(); posicionarVideo();
+}
+function atualizarTitulo() {
+  const s = estado.s;
+  const nomes = estado.pilha.map((id) => estado.projeto.sequencia(id).nome);
+  const fps = fpsDe(s);
+  const r = (s.rect || '').split(',');
+  const quadro = r.length === 4 ? ` · ${r[2]}×${r[3]}` : '';
+  $('tlNome').innerHTML = (estado.pilha.length > 1 ? '<button id="voltarNest" title="Voltar para a timeline de fora">‹</button> ' : '')
+    + nomes.map(esc).join(' <span class="muted">›</span> ')
+    + ` <span class="muted mono">· ${fps.toFixed(fps % 1 ? 3 : 0)} fps${quadro} · ${tcDe(s, 0)} → ${tcDe(s, s.duracao)}</span>`;
+  $('tlNome').classList.remove('muted');
+  $('voltarNest')?.addEventListener('click', () => {
+    estado.pilha.pop();
+    const id = estado.pilha.pop();
+    abrirSequencia(id, estado.pilha.length === 0);
+  });
+}
+
+// ---------- timeline (canvas) ----------
+const cv = $('tlCanvas');
+const ctx = cv.getContext('2d');
+const CAB = 150, REGUA = 26, ALT = 26;
+let W = 0, H = 0;
+const COR = {};
+function lerCores() {
+  const st = getComputedStyle(document.documentElement);
+  for (const k of ['surface-page', 'surface-alt', 'surface-card', 'surface-dark', 'ink', 'ink-muted', 'line', 'teal', 'teal-fill', 'teal-soft', 'teal-strong', 'amber', 'violet-fill', 'slate-fill', 'slate'])
+    COR[k] = st.getPropertyValue('--' + k).trim();
+}
+new ResizeObserver(() => {
+  const r = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  limitarVista(); desenhar();
+}).observe($('tlArea'));
+
+function linhas() {
+  const s = estado.s; const out = [];
+  if (!s) return out;
+  // só as trilhas de ÁUDIO: a página serve à cue sheet (decisão do autor, 2026-12-01)
+  let y = 0;
+  s.audio.forEach((tr, i) => { out.push({ tipo: 'a', i, tr, y }); y += ALT; });
+  return out;
+}
+// as trilhas ficam CENTRADAS na altura do painel, com a mesma margem em cima e embaixo; quando não cabem, margem
+// fixa e a barra de rolagem vertical (pedido do autor, 2026-12-01)
+const MARGEM = 12;
+const alturaTotal = () => { const n = linhas().length; return n ? n * ALT + 2 * MARGEM : 0; };
+const topo = () => { const sobra = H - REGUA - alturaTotal(); return sobra > 0 ? MARGEM + sobra / 2 : MARGEM; };
+const duracaoVista = () => Math.max(estado.s?.duracao || 0, TPS * 10) * 1.04;
+const larguraUtil = () => Math.max(50, W - CAB);
+const xDe = (t) => CAB + (t - estado.t0) * estado.ppt;
+const tDe = (x) => estado.t0 + (x - CAB) / estado.ppt;
+
+function limitarVista() {
+  if (!estado.s) return;
+  const dur = duracaoVista();
+  const pptMin = larguraUtil() / dur, pptMax = 60 / estado.s.quadro;   // no máximo: 1 quadro = 60 px
+  estado.ppt = Math.min(pptMax, Math.max(pptMin, estado.ppt));
+  const vis = larguraUtil() / estado.ppt;
+  estado.t0 = Math.min(Math.max(0, dur - vis), Math.max(0, estado.t0));
+  estado.scrollY = Math.min(Math.max(0, alturaTotal() - (H - REGUA)), Math.max(0, estado.scrollY));
+}
+function ajustarTudo() { estado.ppt = 0; estado.t0 = 0; limitarVista(); desenhar(); }
+function zoom(fator, xAncora = null) {
+  if (!estado.s) return;
+  const x = xAncora ?? Math.min(Math.max(xDe(estado.cursor), CAB), W);
+  const t = tDe(x);
+  estado.ppt *= fator; limitarVista();
+  estado.t0 = t - (x - CAB) / estado.ppt; limitarVista(); desenhar();
+}
+
+// passo da régua: o menor intervalo "redondo" que deixa ~90 px entre os rótulos
+function passoRegua() {
+  // "segundo" de TC = round(fps) quadros: em 23,976 o passo de 5 s real caía em :24:23, :29:23…
+  const q = estado.s.quadro, seg = Math.round(fpsDe(estado.s)) * q;
+  const cands = [1, 2, 5, 10].map((n) => n * q).concat([1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].map((n) => n * seg));
+  for (const c of cands) if (c * estado.ppt >= 90) return c;
+  return cands[cands.length - 1];
+}
+
+function desenhar() {
+  if (!W) return;
+  lerCores.done || (lerCores(), lerCores.done = true);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = COR['surface-page']; ctx.fillRect(0, 0, W, H);
+  const s = estado.s;
+  if (!s) {
+    ctx.fillStyle = COR['ink-muted']; ctx.font = '13px ' + getComputedStyle(document.body).fontFamily;
+    ctx.fillText(estado.projeto ? 'Escolha uma timeline no painel Projeto.' : 'Abra um projeto (.prproj) para ver as timelines.', 16, 40);
+    atualizarNav(); atualizarRolagem(); return;
+  }
+  const L = linhas();
+  const cue = estado.cueTrilhas.get(estado.pilha[estado.pilha.length - 1]) || new Set();
+  const tIni = tDe(CAB), tFim = tDe(W);
+  const fonte = getComputedStyle(document.body).fontFamily;
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, REGUA, W, H - REGUA); ctx.clip();
+  ctx.translate(0, REGUA - estado.scrollY + topo());
+
+  // fundo das trilhas
+  for (const l of L) {
+    const marcada = l.tipo === 'a' && cue.has(l.i) && estado.pilha.length === 1;
+    ctx.fillStyle = marcada ? COR['teal-soft'] : (l.tipo === 'v' ? COR['surface-alt'] : COR['surface-page']);
+    ctx.fillRect(CAB, l.y, W - CAB, ALT);
+    ctx.fillStyle = COR['line']; ctx.fillRect(CAB, l.y + ALT - 1, W - CAB, 1);
+  }
+  // divisória vídeo | áudio
+
+  // segmentos
+  const mapa = estado.pilha.length === 1 && temEscolha() ? mapaCue() : null;
+  ctx.font = '11px ' + fonte; ctx.textBaseline = 'middle';
+  for (const l of L) {
+    const segs = l.tr.segmentos;
+    let a = 0, b = segs.length;                     // 1º segmento que termina depois do início visível
+    while (a < b) { const m = (a + b) >> 1; if (segs[m].fim <= tIni) a = m + 1; else b = m; }
+    for (let k = a; k < segs.length; k++) {
+      const g = segs[k];
+      if (g.ini >= tFim) break;
+      const x1 = Math.max(CAB, xDe(g.ini)), x2 = Math.min(W, xDe(g.fim));
+      const w = Math.max(1, x2 - x1);
+      // na timeline de cima, com alguma escolha feita: o que entra na cue sheet é verde-água, o resto apagado
+      const st = mapa ? mapa.get(`t${l.i}@${g.ini}`) : null;
+      const dentro = !mapa || (st && st.dentro > 0);
+      ctx.globalAlpha = g.desligado ? 0.35 : 1;
+      ctx.fillStyle = !dentro ? COR['surface-card'] : g.nest ? COR['slate-fill'] : COR['teal-fill'];
+      ctx.fillRect(x1, l.y + 2, w, ALT - 5);
+      if (mapa && dentro && g.nest) {                   // nest na lista: faixa em cima (inteiro) ou embaixo (só parte)
+        ctx.fillStyle = COR['teal'];
+        ctx.fillRect(x1, st.dentro < st.total ? l.y + ALT - 6 : l.y + 2, w, 3);
+      }
+      ctx.globalAlpha = 1;
+      if (estado.destaque && (g.caminho || g.arquivo || g.nome) === estado.destaque) {
+        ctx.strokeStyle = COR['amber']; ctx.lineWidth = 2; ctx.strokeRect(x1 + 1, l.y + 3, Math.max(1, w - 2), ALT - 7);
+      }
+      if (w > 4) { ctx.fillStyle = '#0006'; ctx.fillRect(x1 + w - 1, l.y + 2, 1, ALT - 5); }
+      if (w > 28) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x1 + 4, l.y, w - 8, ALT); ctx.clip();
+        ctx.fillStyle = dentro ? '#fff' : COR['ink-muted'];
+        ctx.fillText((g.nest ? '▣ ' : '') + g.nome, x1 + 5, l.y + ALT / 2);
+        ctx.restore();
+      }
+    }
+  }
+
+  // cabeçalho das trilhas
+  ctx.fillStyle = COR['surface-alt']; ctx.fillRect(0, -H, CAB, alturaTotal() + 3 * H);
+  for (const l of L) {
+    const marcada = l.tipo === 'a' && cue.has(l.i);
+    ctx.fillStyle = COR['line']; ctx.fillRect(0, l.y + ALT - 1, CAB, 1);
+    ctx.font = '600 12px ' + fonte; ctx.fillStyle = COR['ink'];
+    ctx.fillText(l.tr.rotulo, 10, l.y + ALT / 2);
+    ctx.font = '11px ' + fonte; ctx.fillStyle = COR['ink-muted'];
+    const n = l.tr.segmentos.length;
+    ctx.fillText(l.tr.nome ? l.tr.nome : n ? `${n} clipe${n > 1 ? 's' : ''}` : 'vazia', 44, l.y + ALT / 2);
+    if (l.tipo === 'a' && estado.pilha.length === 1) {   // a marca de "trilha de música" para a cue sheet
+      const bx = CAB - 26, by = l.y + 5;
+      ctx.fillStyle = marcada ? COR['teal'] : 'transparent';
+      ctx.strokeStyle = marcada ? COR['teal'] : COR['line']; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(bx, by, 18, ALT - 10, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = marcada ? '#10302D' : COR['ink-muted']; ctx.font = '12px ' + fonte;
+      ctx.fillText('♪', bx + 5, l.y + ALT / 2);
+    }
+  }
+  ctx.fillStyle = COR['line']; ctx.fillRect(CAB - 1, -H, 1, alturaTotal() + 3 * H);
+  ctx.restore();
+
+  // régua
+  ctx.fillStyle = COR['surface-alt']; ctx.fillRect(0, 0, W, REGUA);
+  ctx.fillStyle = COR['line']; ctx.fillRect(0, REGUA - 1, W, 1);
+  const passo = passoRegua();
+  ctx.font = '11px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
+  ctx.textBaseline = 'alphabetic';
+  for (let t = Math.floor(tIni / passo) * passo; t < tFim; t += passo) {
+    const x = xDe(t); if (x < CAB) continue;
+    ctx.fillStyle = COR['ink-muted']; ctx.fillRect(x, REGUA - 9, 1, 8);
+    ctx.fillText(tcDe(s, t), x + 3, 13);
+    for (let k = 1; k < 5; k++) { const xs = xDe(t + (passo * k) / 5); ctx.fillRect(xs, REGUA - 4, 1, 3); }
+  }
+  ctx.fillStyle = COR['surface-alt']; ctx.fillRect(0, 0, CAB, REGUA);
+  ctx.fillStyle = COR['amber']; ctx.font = '500 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
+  ctx.fillText(tcDe(s, estado.cursor), 10, 17);
+
+  // laço (guardado em tempo e em altura de conteúdo: sobrevive à rolagem)
+  if (selecao?.ativo) {
+    const xa = Math.max(CAB, Math.min(xDe(selecao.ta), xDe(selecao.tb))), xb = Math.min(W, Math.max(xDe(selecao.ta), xDe(selecao.tb)));
+    const ya = Math.max(REGUA, REGUA - estado.scrollY + topo() + Math.min(selecao.ya, selecao.yb));
+    const yb = Math.min(H, REGUA - estado.scrollY + topo() + Math.max(selecao.ya, selecao.yb));
+    const cor = selecao.tirar ? COR['alert'] : COR['teal'];
+    ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = cor; ctx.fillRect(xa, ya, xb - xa, yb - ya);
+    ctx.globalAlpha = 1; ctx.strokeStyle = cor; ctx.lineWidth = 1; ctx.setLineDash([5, 3]);
+    ctx.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1); ctx.restore();
+  }
+
+  // cursor
+  const xc = xDe(estado.cursor);
+  if (xc >= CAB && xc <= W) {
+    ctx.fillStyle = COR['amber'];
+    ctx.fillRect(Math.round(xc), 0, 1, H);
+    ctx.beginPath(); ctx.moveTo(xc - 6, 0); ctx.lineTo(xc + 6, 0); ctx.lineTo(xc + 6, 10); ctx.lineTo(xc, 16); ctx.lineTo(xc - 6, 10); ctx.fill();
+  }
+  $('tc').textContent = tcDe(s, estado.cursor);
+  atualizarNav(); atualizarRolagem();
+}
+
+// navegador (barra de baixo): a janela visível sobre a timeline inteira
+function atualizarNav() {
+  const j = $('navJanela');
+  if (!estado.s) { j.style.display = 'none'; return; }
+  j.style.display = '';
+  const larg = $('nav').clientWidth, dur = duracaoVista();
+  const vis = larguraUtil() / estado.ppt;
+  j.style.left = (estado.t0 / dur) * larg + 'px';
+  j.style.width = Math.max(12, (Math.min(vis, dur) / dur) * larg) + 'px';
+}
+(function navArrastar() {
+  const j = $('navJanela'); let modo = null, x0 = 0, t00 = 0, ppt0 = 0;
+  j.addEventListener('pointerdown', (ev) => {
+    const r = j.getBoundingClientRect();
+    modo = ev.clientX - r.left < 8 ? 'esq' : r.right - ev.clientX < 8 ? 'dir' : 'mover';
+    x0 = ev.clientX; t00 = estado.t0; ppt0 = estado.ppt; j.setPointerCapture(ev.pointerId); ev.preventDefault();
+  });
+  j.addEventListener('pointermove', (ev) => {
+    if (!modo) return;
+    const porPx = duracaoVista() / $('nav').clientWidth, dt = (ev.clientX - x0) * porPx;
+    const vis0 = larguraUtil() / ppt0;
+    if (modo === 'mover') estado.t0 = t00 + dt;
+    else if (modo === 'dir') estado.ppt = larguraUtil() / Math.max(estado.s.quadro * 4, vis0 + dt);
+    else { const vis = Math.max(estado.s.quadro * 4, vis0 - dt); estado.ppt = larguraUtil() / vis; estado.t0 = t00 + vis0 - vis; }
+    limitarVista(); desenhar();
+  });
+  const fim = () => { modo = null; };
+  j.addEventListener('pointerup', fim); j.addEventListener('pointercancel', fim);
+  $('nav').addEventListener('pointerdown', (ev) => {           // clique fora da janela: centraliza ali
+    if (ev.target !== $('nav') || !estado.s) return;
+    const t = (ev.offsetX / $('nav').clientWidth) * duracaoVista();
+    estado.t0 = t - larguraUtil() / estado.ppt / 2; limitarVista(); desenhar();
+  });
+})();
+
+// ---------- mouse na timeline ----------
+function acharSegmento(x, y) {
+  if (!estado.s || y < REGUA || x < CAB) return null;
+  const yy = y - REGUA + estado.scrollY - topo();
+  const l = linhas().find((l) => yy >= l.y && yy < l.y + ALT);
+  if (!l) return null;
+  const t = tDe(x);
+  const g = l.tr.segmentos.find((g) => g.ini <= t && g.fim > t);
+  return g ? { g, l } : null;
+}
+function linhaNoCabecalho(x, y) {
+  if (!estado.s || x >= CAB || y < REGUA) return null;
+  const yy = y - REGUA + estado.scrollY - topo();
+  return linhas().find((l) => yy >= l.y && yy < l.y + ALT) || null;
+}
+function moverCursor(t, { seguir = false } = {}) {
+  if (!estado.s) return;
+  const q = estado.s.quadro;
+  estado.cursor = Math.max(0, Math.min(duracaoVista(), Math.round(t / q) * q));
+  if (seguir) {                                   // como o Premiere: quando o cursor sai da vista, vira a página
+    const vis = larguraUtil() / estado.ppt;
+    if (estado.cursor < estado.t0 || estado.cursor > estado.t0 + vis) { estado.t0 = estado.cursor - vis * 0.05; limitarVista(); }
+  }
+  desenhar();
+}
+let arrastandoCursor = false;
+// LAÇO: clicar e arrastar nas trilhas abre um retângulo; o que ele tocar ENTRA na cue sheet (com Alt: SAI).
+// Abaixo de 4 px de arrasto é um clique (põe/tira um clipe). Esc cancela.
+let selecao = null, lacoUsado = false;
+const yConteudo = (y) => y - REGUA + estado.scrollY - topo();
+cv.addEventListener('pointerdown', (ev) => {
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const lc = linhaNoCabecalho(x, y);
+  if (lc) {
+    if (lc.tipo === 'a' && estado.pilha.length === 1) alternarCue(lc.i);
+    return;
+  }
+  if (x < CAB || !estado.s) return;
+  if (y < REGUA) {                                 // a agulha só anda pela RÉGUA (pedido do autor, 2026-12-01)
+    arrastandoCursor = true; cv.setPointerCapture(ev.pointerId);
+    moverCursor(tDe(x)); posicionarVideo(); return;
+  }
+  if (estado.pilha.length !== 1 || ev.button !== 0) return;   // dentro de um nest só se olha
+  selecao = { x0: x, y0: y, ta: tDe(x), tb: tDe(x), ya: yConteudo(y), yb: yConteudo(y), tirar: ev.altKey, ativo: false };
+  cv.setPointerCapture(ev.pointerId);
+});
+// o clique simples (sem laço) põe/tira o clipe; o 2º clique de um duplo clique fica para abrir o nest
+cv.addEventListener('click', (ev) => {
+  if (lacoUsado) { lacoUsado = false; return; }
+  const r = cv.getBoundingClientRect();
+  const a = acharSegmento(ev.clientX - r.left, ev.clientY - r.top);
+  if (a && estado.pilha.length === 1 && ev.detail < 2) { alternarClipe(a); mostrarDica(a, ev.clientX, ev.clientY); }
+});
+cv.addEventListener('pointermove', (ev) => {
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  if (arrastandoCursor) { moverCursor(tDe(Math.max(CAB, x))); posicionarVideo(); esconderDica(); return; }
+  if (selecao) {
+    if (!selecao.ativo && Math.hypot(x - selecao.x0, y - selecao.y0) < 4) return;
+    selecao.ativo = true; selecao.tirar = ev.altKey;
+    selecao.tb = tDe(Math.max(CAB, Math.min(W, x))); selecao.yb = yConteudo(Math.max(REGUA, Math.min(H, y)));
+    esconderDica(); desenhar(); return;
+  }
+  const lc = linhaNoCabecalho(x, y);
+  const a = acharSegmento(x, y);
+  cv.style.cursor = y < REGUA && x >= CAB && estado.s ? 'ew-resize'
+    : (lc?.tipo === 'a' || a) && estado.pilha.length === 1 ? 'pointer' : 'default';
+  a ? mostrarDica(a, ev.clientX, ev.clientY) : esconderDica();
+});
+cv.addEventListener('pointerup', () => {
+  arrastandoCursor = false;
+  if (!selecao) return;
+  const l0 = selecao; selecao = null;
+  if (!l0.ativo) return;                          // não arrastou: o 'click' cuida
+  lacoUsado = true;
+  const ta = Math.min(l0.ta, l0.tb), tb = Math.max(l0.ta, l0.tb);
+  const ya = Math.min(l0.ya, l0.yb), yb = Math.max(l0.ya, l0.yb);
+  const pegos = [];
+  for (const l of linhas()) {
+    if (l.y + ALT <= ya || l.y >= yb) continue;
+    for (const g of l.tr.segmentos) if (g.fim > ta && g.ini < tb) pegos.push({ l, g });
+  }
+  for (const a of pegos) marcarClipe(a, !l0.tirar, false);
+  mudouCue();
+  setTimeout(() => { lacoUsado = false; }, 0);    // o 'click' que segue o pointerup já passou
+});
+addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && selecao) { selecao = null; desenhar(); } });
+cv.addEventListener('pointerleave', esconderDica);
+cv.addEventListener('dblclick', (ev) => {
+  const r = cv.getBoundingClientRect();
+  const a = acharSegmento(ev.clientX - r.left, ev.clientY - r.top);
+  if (a?.g.nest) { esconderDica(); abrirSequencia(a.g.nest, false); }
+});
+cv.addEventListener('wheel', (ev) => {
+  if (!estado.s) return;
+  ev.preventDefault();
+  const r = cv.getBoundingClientRect();
+  if (ev.altKey || ev.ctrlKey || ev.metaKey) zoom(Math.exp(-ev.deltaY * 0.0025), Math.max(CAB, ev.clientX - r.left));
+  else if (ev.shiftKey || ev.clientX - r.left < CAB) { estado.scrollY += ev.deltaY; limitarVista(); desenhar(); }
+  else { estado.t0 += ((Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY) * 1.2) / estado.ppt; limitarVista(); desenhar(); }
+}, { passive: false });
+
+function mostrarDica({ g, l }, cx, cy) {
+  const s = estado.s, d = $('dicaSeg');
+  const dur = tcDe(s, g.fim - g.ini, { absoluto: false });
+  d.innerHTML = `<b>${esc(g.nome)}</b>`
+    + (g.arquivo && g.arquivo !== g.nome ? `<span>${esc(g.arquivo)}</span>` : '')
+    + `<span>${l.tr.rotulo} · ${tcDe(s, g.ini)} → ${tcDe(s, g.fim)} · ${dur}</span>`
+    + (estado.pilha.length === 1 ? `<span style="color:var(--teal-strong)">${dicaCue(l, g)}</span>` : '')
+    + (g.nest ? '<span>timeline aninhada — clique duplo para abrir</span>' : '')
+    + (g.desligado ? '<span>clipe desligado</span>' : '')
+    + (g.caminho ? `<span style="font-size:11px">${esc(g.caminho)}</span>` : '');
+  d.style.display = 'block';
+  const w = d.offsetWidth, h = d.offsetHeight;
+  d.style.left = Math.min(cx + 14, innerWidth - w - 8) + 'px';
+  d.style.top = (cy + 18 + h > innerHeight ? cy - h - 10 : cy + 18) + 'px';
+}
+function esconderDica() { $('dicaSeg').style.display = 'none'; }
+
+$('zoomMais').onclick = () => zoom(1.6);
+$('zoomMenos').onclick = () => zoom(1 / 1.6);
+$('zoomTudo').onclick = () => ajustarTudo();
+
+// ---------- vídeo ----------
+const video = $('video');
+function anexarVideo(file) {
+  if (estado.videoUrl) URL.revokeObjectURL(estado.videoUrl);
+  $('soltar').querySelector('.erro')?.remove();
+  estado.videoUrl = URL.createObjectURL(file);
+  estado.nomeVideo = file.name;
+  video.src = estado.videoUrl;
+  $('monitor').classList.add('com-video');
+  $('play').disabled = false; $('trocarVideo').disabled = false;
+  $('monitor').title = file.name;
+  video.addEventListener('loadedmetadata', posicionarVideo, { once: true });
+}
+// O navegador só toca H.264/H.265/VP9/AV1. ProRes e DNxHD (o .mov comum de pós) dão erro de decodificação:
+// em vez de um monitor preto e mudo, diz o que fazer.
+video.addEventListener('error', () => {
+  if (!estado.videoUrl) return;
+  avisoVideo(`O navegador não consegue tocar "${estado.nomeVideo}". Exporte a timeline em H.264 (MP4).`);
+});
+function posicionarVideo() {
+  if (!estado.videoUrl || !estado.s || !video.duration) return;
+  const seg = (estado.cursor - estado.offsetVideo) / TPS;
+  video.currentTime = Math.max(0, Math.min(video.duration, seg));
+}
+function laco() {
+  if (video.paused || !estado.s) return;
+  moverCursor(estado.offsetVideo + video.currentTime * TPS, { seguir: true });
+  requestAnimationFrame(laco);
+}
+video.addEventListener('play', () => { $('play').textContent = '❚❚'; requestAnimationFrame(laco); });
+video.addEventListener('pause', () => { $('play').textContent = '▶'; });
+$('play').onclick = () => (video.paused ? video.play() : video.pause());
+$('escolherVideo').onclick = () => $('arqVideo').click();
+$('trocarVideo').onclick = () => $('arqVideo').click();
+$('arqVideo').onchange = (ev) => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  /\.mp4$/i.test(f.name) ? anexarVideo(f) : avisoVideo(`"${f.name}" não é MP4. Exporte a timeline em H.264 (MP4).`);
+};
+function avisoVideo(texto) {
+  if (estado.videoUrl) { URL.revokeObjectURL(estado.videoUrl); estado.videoUrl = null; video.removeAttribute('src'); video.load(); }
+  $('monitor').classList.remove('com-video');
+  $('play').disabled = true; $('trocarVideo').disabled = true;
+  $('soltar').querySelector('.erro')?.remove();
+  const p = document.createElement('span'); p.className = 'erro'; p.textContent = texto;
+  $('soltar').append(p);
+}
+
+// rolagem vertical das trilhas: a barra nativa ao lado do canvas e o estado andam juntos
+function atualizarRolagem() {
+  const r = $('tlRolagem');
+  $('tlEspaco').style.height = (estado.s ? alturaTotal() : 0) + 'px';
+  if (Math.abs(r.scrollTop - estado.scrollY) > 1) r.scrollTop = estado.scrollY;
+}
+$('tlRolagem').addEventListener('scroll', () => {
+  const y = $('tlRolagem').scrollTop;
+  if (Math.abs(y - estado.scrollY) <= 1) return;     // fui eu que pus a barra ali
+  estado.scrollY = y; limitarVista(); desenhar();
+});
+$('offsetVideo').addEventListener('change', () => {
+  const s = estado.s; if (!s) return;
+  const m = $('offsetVideo').value.trim().match(/^(\d{1,2})[:;.](\d{2})[:;.](\d{2})[:;.](\d{2})$/);
+  if (!m) { $('offsetVideo').value = tcDe(s, estado.offsetVideo); return; }
+  const base = Math.round(fpsDe(s));
+  const quadros = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * base + +m[4];
+  estado.offsetVideo = quadros * s.quadro - s.zero;
+  $('offsetVideo').value = tcDe(s, estado.offsetVideo);
+  posicionarVideo();
+});
+
+// ---------- cue sheet ----------
+function trilhasCue() { return estado.cueTrilhas.get(estado.pilha[0]) || new Set(); }
+function ajustesCue() { return estado.cueAjustes.get(estado.pilha[0]) || new Map(); }
+const temEscolha = () => trilhasCue().size > 0 || ajustesCue().size > 0;
+function mudouCue() {
+  estado.mapaCue = null;
+  document.querySelectorAll('.desmarcar').forEach((b) => { b.disabled = !estado.pilha.length || !temEscolha(); });
+  desenharChips(); desenharCue(); desenhar();
+}
+// "Desmarcar tudo": a lista desta timeline volta a vazia (trilhas e ajustes de clique/laço)
+function desmarcarTudo() { trilhasCue().clear(); ajustesCue().clear(); mudouCue(); }
+document.querySelectorAll('.desmarcar').forEach((b) => b.addEventListener('click', desmarcarTudo));
+
+// Um pedaço entra se a trilha dele (na timeline de cima) está marcada, salvo um ajuste: vale o ajuste mais
+// ESPECÍFICO da chave (o do pedaço dentro do nest ganha do ajuste do nest inteiro, que ganha da trilha).
+function incluido(chave) {
+  const aj = ajustesCue(), partes = chave.split('>');
+  for (let k = partes.length; k >= 1; k--) { const c = partes.slice(0, k).join('>'); if (aj.has(c)) return aj.get(c); }
+  return trilhasCue().has(+partes[0].slice(1, partes[0].indexOf('@')));
+}
+// para o desenho: quantos pedaços de cada clipe da timeline de cima estão na lista
+function mapaCue() {
+  if (estado.mapaCue) return estado.mapaCue;
+  const m = new Map();
+  for (const u of achatarAudio(estado.projeto, estado.pilha[0])) {
+    const topo = u.chave.split('>')[0];
+    const st = m.get(topo) || { dentro: 0, total: 0 };
+    st.total++; if (incluido(u.chave)) st.dentro++;
+    m.set(topo, st);
+  }
+  return (estado.mapaCue = m);
+}
+function alternarCue(i) {
+  const set = trilhasCue(), aj = ajustesCue();
+  set.has(i) ? set.delete(i) : set.add(i);
+  for (const k of [...aj.keys()]) if (k.startsWith(`t${i}@`)) aj.delete(k);   // marcar a trilha zera os ajustes dela
+  mudouCue();
+}
+function alternarClipe(a) {
+  const st = mapaCue().get(`t${a.l.i}@${a.g.ini}`);
+  marcarClipe(a, !(st && st.dentro > 0));             // nest só em parte na lista: o clique tira tudo
+}
+// põe (true) ou tira (false) um clipe da timeline de cima, com tudo o que houver dentro dele se for nest
+function marcarClipe({ l, g }, dentro, redesenhar = true) {
+  const chave = `t${l.i}@${g.ini}`, aj = ajustesCue();
+  for (const k of [...aj.keys()]) if (k.startsWith(chave + '>')) aj.delete(k);
+  if (dentro === trilhasCue().has(l.i)) aj.delete(chave); else aj.set(chave, dentro);
+  if (redesenhar) mudouCue();
+}
+function dicaCue(l, g) {
+  const st = mapaCue().get(`t${l.i}@${g.ini}`);
+  if (!st || !st.total) return 'sem áudio para a cue sheet';
+  if (st.dentro === 0) return 'fora da cue sheet — clique para pôr';
+  return (st.dentro < st.total ? `${st.dentro} de ${st.total} pedaços na cue sheet` : 'na cue sheet') + ' — clique para tirar';
+}
+function desenharChips() {
+  const caixa = $('cueTrilhas');
+  const raiz = estado.pilha.length ? estado.projeto.sequencia(estado.pilha[0]) : null;
+  if (!raiz) { caixa.innerHTML = '<span class="muted">—</span>'; return; }
+  const set = trilhasCue();
+  caixa.innerHTML = raiz.audio.map((t, i) => `<button class="chip" data-i="${i}" aria-pressed="${set.has(i)}" title="${t.segmentos.length} clipes">${t.rotulo}</button>`).join('');
+}
+$('cueTrilhas').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) alternarCue(+b.dataset.i); });
+$('cueAgrupar').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-agrupar]'); if (!b) return;
+  estado.agrupar = b.dataset.agrupar;
+  $('cueAgrupar').querySelectorAll('[data-agrupar]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  desenharCue();
+});
+$('cueAjustes').addEventListener('click', (ev) => { if (ev.target.id === 'cueDesfazer') { ajustesCue().clear(); mudouCue(); } });
+$('cueDesl').addEventListener('change', desenharCue);
+
+let linhasCue = [];
+function calcularCue() {
+  const id = estado.pilha[0];
+  if (!id || !temEscolha()) return [];
+  return cueSheet(estado.projeto, id, { incluir: (u) => incluido(u.chave), agrupar: estado.agrupar, incluirDesligados: $('cueDesl').checked });
+}
+function desenharCue() {
+  const caixa = $('cueTabela');
+  if (!$('cue').classList.contains('visivel')) return;
+  if (!estado.pilha.length) { caixa.innerHTML = '<div class="dica">Abra uma timeline no painel Projeto.</div>'; linhasCue = []; return; }
+  const n = ajustesCue().size;
+  $('cueAjustes').innerHTML = n ? 'lista ajustada à mão · <button id="cueDesfazer">desfazer ajustes</button>' : '';
+  if (!temEscolha()) { caixa.innerHTML = '<div class="dica">Marque as trilhas de música acima (ou o ♪ ao lado do nome da trilha) e/ou clique nos clipes da timeline para pô-los na lista; clique de novo, ou no × da linha, para tirar. Músicas dentro de timelines aninhadas entram com o TC da timeline de fora.</div>'; linhasCue = []; return; }
+  linhasCue = calcularCue();
+  if (!linhasCue.length) { caixa.innerHTML = '<div class="dica">Nenhum clipe nessas trilhas.</div>'; return; }
+  const um = estado.agrupar === 'audio';           // um por áudio: 1ª entrada, última saída, duração somada, usos
+  caixa.innerHTML = `<table><thead><tr><th class="num">#</th><th>Faixa</th><th class="num">${um ? '1ª entrada' : 'Entrada'}</th><th class="num">${um ? 'Última saída' : 'Saída'}</th><th class="num">${um ? 'Duração somada' : 'Duração'}</th>${um ? '<th class="num">Usos</th>' : ''}<th>Trilhas</th><th></th></tr></thead><tbody>`
+    + linhasCue.map((l, k) => `<tr data-k="${k}"><td class="num">${l.n}</td><td class="nome">${esc(l.nome)}${l.arquivo && l.arquivo !== l.nome ? `<small>${esc(l.arquivo)}</small>` : ''}${l.nest ? `<small>dentro de ${esc(l.nest)}</small>` : ''}</td><td class="num">${l.entrada}</td><td class="num">${l.saida}</td><td class="num">${l.duracao}</td>${um ? `<td class="num">${l.usos}</td>` : ''}<td class="mono">${esc(l.trilhas)}</td><td><button class="tirar" data-tirar="${k}" title="Tirar da cue sheet">×</button></td></tr>`).join('')
+    + '</tbody></table>';
+}
+$('cueTabela').addEventListener('click', (ev) => {
+  const x = ev.target.closest('[data-tirar]');
+  if (x) {                                         // × : tira os pedaços desta linha (só eles, mesmo dentro de nest)
+    const l = linhasCue[+x.dataset.tirar];
+    const iguais = linhasCue.filter((o) => o.audio === l.audio);
+    const tirar = (linhas) => { const aj = ajustesCue(); for (const o of linhas) for (const c of o.chaves) aj.set(c, false); mudouCue(); };
+    if (iguais.length < 2) tirar([l]);
+    else perguntar(`"${l.nome}" aparece em ${iguais.length} linhas da cue sheet.`, [
+      { texto: 'Só esta linha', acao: () => tirar([l]) },
+      { texto: `Todas as ${iguais.length}`, acao: () => tirar(iguais), principal: true },
+    ]);
+    return;
+  }
+  const tr = ev.target.closest('tr[data-k]'); if (!tr) return;
+  const l = linhasCue[+tr.dataset.k];
+  $('cueTabela').querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel'));
+  tr.classList.add('sel');
+  if (estado.pilha.length > 1) abrirSequencia(estado.pilha[0], true);
+  estado.destaque = l.caminho || l.arquivo || l.nome;
+  const vis = larguraUtil() / estado.ppt;
+  if (l.ini < estado.t0 || l.ini > estado.t0 + vis) { estado.t0 = l.ini - vis * 0.1; limitarVista(); }
+  moverCursor(l.ini); posicionarVideo();
+});
+function textoTabela() {
+  const cab = ['#', 'Faixa', 'Arquivo', 'Entrada', 'Saída', 'Duração', 'Usos', 'Trilhas', 'Dentro do nest'];
+  return [cab, ...linhasCue.map((l) => [l.n, l.nome, l.arquivo ?? '', l.entrada, l.saida, l.duracao, l.usos, l.trilhas, l.nest])].map((r) => r.join('\t')).join('\n');
+}
+
+// pergunta da PÁGINA (nunca o confirm() do navegador): texto + botões; Esc ou clique fora = cancelar
+function perguntar(texto, opcoes) {
+  const fundo = $('pergunta');
+  $('perguntaTexto').textContent = texto;
+  const caixa = $('perguntaBotoes'); caixa.innerHTML = '';
+  const fechar = () => { fundo.classList.remove('visivel'); removeEventListener('keydown', tecla, true); };
+  const tecla = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } };
+  for (const o of [...opcoes, { texto: 'Cancelar', acao: () => {} }]) {
+    const b = document.createElement('button'); b.textContent = o.texto; if (o.principal) b.className = 'pri';
+    b.onclick = () => { fechar(); o.acao(); };
+    caixa.append(b);
+  }
+  fundo.onclick = (ev) => { if (ev.target === fundo) fechar(); };
+  addEventListener('keydown', tecla, true);
+  fundo.classList.add('visivel');
+  caixa.querySelector('.pri')?.focus();
+}
+$('cueCopiar').onclick = async () => {
+  if (!linhasCue.length) return;
+  const t = textoTabela();
+  try { await navigator.clipboard.writeText(t); }
+  catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+  $('cueCopiar').textContent = 'Copiado ✓'; setTimeout(() => { $('cueCopiar').textContent = 'Copiar'; }, 1500);
+};
+$('cueCSV').onclick = () => {
+  if (!linhasCue.length) return;
+  const nome = estado.projeto.sequencia(estado.pilha[0]).nome || 'timeline';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([cueSheetCSV(linhasCue)], { type: 'text/csv;charset=utf-8' }));
+  a.download = `cue sheet - ${nome.replace(/[\\/:*?"<>|]/g, '_')}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---------- abas ----------
+function aba(qual) {
+  const cue = qual === 'cue';
+  $('abaMonitor').setAttribute('aria-selected', !cue); $('abaCue').setAttribute('aria-selected', cue);
+  $('monitorPainel').style.display = cue ? 'none' : 'flex';
+  $('cue').classList.toggle('visivel', cue);
+  if (cue) { video.pause(); desenharCue(); }
+}
+$('abaMonitor').onclick = () => aba('monitor');
+$('abaCue').onclick = () => aba('cue');
+
+// ---------- arquivos: botão e arrastar ----------
+$('abrir').onclick = () => $('arqProjeto').click();
+$('arqProjeto').onchange = (ev) => { const f = ev.target.files[0]; if (f) abrirProjeto(f); ev.target.value = ''; };
+let arrastos = 0;
+addEventListener('dragenter', (ev) => { if (ev.dataTransfer?.types.includes('Files')) { arrastos++; $('solto').classList.add('visivel'); } });
+addEventListener('dragleave', () => { if (--arrastos <= 0) { arrastos = 0; $('solto').classList.remove('visivel'); } });
+addEventListener('dragover', (ev) => ev.preventDefault());
+addEventListener('drop', (ev) => {
+  ev.preventDefault(); arrastos = 0; $('solto').classList.remove('visivel');
+  for (const f of ev.dataTransfer.files) {
+    if (/\.prproj$/i.test(f.name)) abrirProjeto(f);
+    else if (/\.mp4$/i.test(f.name)) { anexarVideo(f); aba('monitor'); }
+    else if (f.type.startsWith('video/') || /\.(mov|mxf|m4v|avi|mkv)$/i.test(f.name)) { aba('monitor'); avisoVideo(`"${f.name}" não é MP4. Exporte a timeline em H.264 (MP4).`); }
+  }
+});
+
+// ---------- teclado ----------
+addEventListener('keydown', (ev) => {
+  if (ev.target.matches('input, textarea') || !estado.s) return;
+  const q = estado.s.quadro;
+  if (ev.key === ' ') { ev.preventDefault(); if (estado.videoUrl) $('play').click(); }
+  else if (ev.key === 'ArrowRight') { ev.preventDefault(); moverCursor(estado.cursor + q * (ev.shiftKey ? 5 : 1), { seguir: true }); posicionarVideo(); }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); moverCursor(estado.cursor - q * (ev.shiftKey ? 5 : 1), { seguir: true }); posicionarVideo(); }
+  else if (ev.key === 'Home') { moverCursor(0, { seguir: true }); posicionarVideo(); }
+  else if (ev.key === 'End') { moverCursor(estado.s.duracao, { seguir: true }); posicionarVideo(); }
+  else if (ev.key === '+' || ev.key === '=') zoom(1.6);
+  else if (ev.key === '-') zoom(1 / 1.6);
+  else if (ev.key === '\\') ajustarTudo();
+});
+
+// ---------- divisórias arrastáveis ----------
+(function divisorias() {
+  const main = document.querySelector('main');
+  $('divV').addEventListener('pointerdown', (ev) => {
+    $('divV').setPointerCapture(ev.pointerId);
+    const mover = (e) => { main.style.gridTemplateColumns = `${Math.max(180, Math.min(e.clientX, innerWidth - 300))}px 6px 1fr`; };
+    $('divV').addEventListener('pointermove', mover);
+    $('divV').addEventListener('pointerup', () => $('divV').removeEventListener('pointermove', mover), { once: true });
+  });
+  $('divH').addEventListener('pointerdown', (ev) => {
+    $('divH').setPointerCapture(ev.pointerId);
+    const mover = (e) => { const y = Math.max(200, Math.min(e.clientY, innerHeight - 140)); document.body.style.gridTemplateRows = `44px ${y - 44}px 6px 1fr`; };
+    $('divH').addEventListener('pointermove', mover);
+    $('divH').addEventListener('pointerup', () => $('divH').removeEventListener('pointermove', mover), { once: true });
+  });
+})();
+
+desenhar();
+
+</script>
+</body>
+</html>
