@@ -22,7 +22,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--surface-dark); color: var(--ink); font: 13px/1.4 var(--text); overflow: hidden;
-  display: grid; grid-template-rows: 44px minmax(180px, 1fr) 6px minmax(160px, 1fr); }
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(180px, 1fr) 6px minmax(160px, 1fr); }
 button, input, select { font: inherit; color: inherit; }
 button { background: var(--surface-card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--teal-line); }
@@ -74,6 +74,10 @@ main { display: grid; grid-template-columns: minmax(220px, 30%) 6px 1fr; grid-te
 .transporte { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line); background: var(--surface-alt); flex: none; }
 #tc { font: 500 18px var(--mono); color: var(--amber-strong); letter-spacing: .5px; }
 .transporte .esp { flex: 1; }
+.opcao { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.offset { white-space: nowrap; }
+#tlBarra button { white-space: nowrap; }
+#tlDica { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 100 auto; }
 .offset { display: flex; align-items: center; gap: 6px; }
 .offset input { width: 104px; padding: 2px 6px; background: var(--surface-dark); border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); }
 
@@ -105,7 +109,7 @@ button.tirar:hover { color: var(--alert); border-color: var(--alert); }
 /* timeline */
 #tl { background: var(--surface-page); display: flex; flex-direction: column; min-height: 0; }
 #tlBarra { display: flex; align-items: center; gap: 12px; }
-#tlNome { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tlNome { min-width: 90px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tlArea { position: relative; flex: 1; min-height: 0; }
 #tlCanvas { position: absolute; inset: 0 14px 0 0; width: calc(100% - 14px); height: 100%; display: block; cursor: default; }
 /* barra de rolagem vertical das trilhas: nativa, um "espaçador" da altura de todas as trilhas por dentro */
@@ -138,9 +142,9 @@ button.tirar:hover { color: var(--alert); border-color: var(--alert); }
 <body>
 <header>
   <h1>Leitor <b>PRPROJ</b></h1>
-  <button class="pri" id="abrir">Abrir projeto…</button>
-  <input type="file" id="arqProjeto" accept=".prproj" hidden>
-  <span id="info" class="muted">Abra um projeto do Premiere (.prproj). Ele é lido aqui, no navegador; nada é enviado.</span>
+  <button class="pri" id="abrir">Abrir projeto ou AAF…</button>
+  <input type="file" id="arqProjeto" accept=".prproj,.aaf" hidden>
+  <span id="info" class="muted">Abra um projeto do Premiere (.prproj) ou o AAF da sonorização (.aaf). Ele é lido aqui, no navegador; nada é enviado.</span>
 </header>
 
 <main>
@@ -190,6 +194,7 @@ button.tirar:hover { color: var(--alert); border-color: var(--alert); }
         <span id="cueAjustes" class="muted"></span>
         <button id="desmarcarCue" class="desmarcar" title="Tira tudo da cue sheet desta timeline: trilhas marcadas e clipes escolhidos" disabled>Desmarcar tudo</button>
         <span class="esp" style="flex:1"></span>
+        <button id="cueRelatorio" title="O corpo do relatório de edição: o nome de cada música e, embaixo, a entrada e a saída de cada uso. Cole no modelo do Word">Copiar relatório</button>
         <button id="cueCopiar">Copiar</button>
         <button id="cueCSV" class="pri">Baixar CSV</button>
       </div>
@@ -204,7 +209,12 @@ button.tirar:hover { color: var(--alert); border-color: var(--alert); }
   <div class="aba-barra" id="tlBarra">
     <span id="tlNome" class="muted">Nenhuma timeline aberta</span>
     <span class="esp" style="flex:1"></span>
-    <span class="muted">clique: põe/tira da lista · arrastar: laço (Alt tira) · régua: agulha · roda: tempo · Shift/nomes: trilhas · Ctrl: zoom</span>
+    <span class="muted" id="tlDica">clique: põe/tira da lista · arrastar: laço (Alt tira) · régua: agulha · roda: tempo · Shift/nomes: trilhas · Ctrl: zoom</span>
+    <label class="offset muted" title="TC do primeiro quadro da timeline. Para descontar a claquete: digite o TC (00:59:55:00) ou um deslocamento (-5:00 = cinco segundos antes)">
+      TC inicial <input id="tcInicial" placeholder="00:00:00:00" disabled>
+      <button id="tcVoltar" title="Voltar ao TC inicial do arquivo" hidden>↺</button>
+    </label>
+    <label class="muted opcao"><input type="checkbox" id="ocultarVazias"> ocultar trilhas vazias</label>
     <button id="desmarcarTl" class="desmarcar" title="Tira tudo da cue sheet desta timeline: trilhas marcadas e clipes escolhidos" disabled>Desmarcar tudo</button>
     <button id="zoomMenos" title="Afastar (-)">−</button>
     <button id="zoomTudo" title="Ver a timeline inteira (\)">Tudo</button>
@@ -448,7 +458,7 @@ function montarProjeto(objetos) {
     const seq = O(id);
     if (!seq || seq.t !== 'Sequence') return null;
     if (cache.has(id)) return cache.get(id);
-    const s = { id, nome: seq.nome, zero: seq.zero, formatoTC: seq.formatoTC, quadro: null, rect: null, duracao: 0, video: [], audio: [] };
+    const s = { id, nome: seq.nome, zero: seq.zero, formatoTC: seq.formatoTC, drop: seq.formatoTC === 102 || seq.formatoTC === 106, quadro: null, rect: null, duracao: 0, video: [], audio: [] };
     for (const gid of seq.grupos) {
       const g = O(gid);
       if (!g || (g.t !== 'VideoTrackGroup' && g.t !== 'AudioTrackGroup')) continue;
@@ -503,15 +513,41 @@ function montarProjeto(objetos) {
 // ---------- tempo ----------
 function fpsDe(s) { return TICKS_POR_SEGUNDO / s.quadro; }
 
-// TC non-drop a partir de ticks da timeline (o ZeroPoint soma o TC inicial da sequência).
-// ⚠️ Drop-frame: o enum de MZ.Sequence.VideoTimeDisplayFormat não está mapeado no banco (prproj/fontes.md).
+// Drop-frame (s.drop): no AAF vem do Timecode; no .prproj, de MZ.Sequence.VideoTimeDisplayFormat — 100 = 24 e 110 = 23,976
+// foram medidos e batem com o enum TIMEDISPLAY_* da Adobe, de onde saem 102 (29,97 DF) e 106 (59,94 DF), ainda não medidos.
+const pulados = (s) => (s.drop ? Math.round(fpsDe(s) / 15) : 0);      // rótulos pulados por minuto: 2 em 29,97, 4 em 59,94
+
+// TC a partir de ticks da timeline (o `zero` soma o TC inicial). DF sai com ";" em tudo, como o Premiere mostra.
 function tcDe(s, ticks, { absoluto = true } = {}) {
-  const base = Math.round(fpsDe(s));
+  const base = Math.round(fpsDe(s)), d = pulados(s);
   let q = Math.round(((absoluto ? s.zero : 0) + ticks) / s.quadro);
   const neg = q < 0; if (neg) q = -q;
-  const f = q % base, seg = Math.floor(q / base);
+  if (d) {
+    const min = base * 60 - d, dez = min * 10 + d, r = q % dez;
+    q += Math.floor(q / dez) * 9 * d + (r >= base * 60 ? d * (1 + Math.floor((r - base * 60) / min)) : 0);
+  }
+  const f = q % base, seg = Math.floor(q / base), k = d ? ';' : ':';
   const p = (n) => String(n).padStart(2, '0');
-  return (neg ? '-' : '') + `${p(Math.floor(seg / 3600))}:${p(Math.floor(seg / 60) % 60)}:${p(seg % 60)}:${p(f)}`;
+  return (neg ? '-' : '') + [Math.floor(seg / 3600), Math.floor(seg / 60) % 60, seg % 60, f].map(p).join(k);
+}
+
+// "01;00;00;00" → ticks desde o TC zero. Aceita : ; . e os campos da esquerda em falta ("5:00" = 5 s); null se não entender.
+function ticksDe(s, texto) {
+  const m = String(texto).trim().split(/[:;.]/);
+  if (m.length > 4 || m.some((x) => !/^\d{1,2}$/.test(x))) return null;
+  const [h, min, seg, f] = [0, 0, 0, 0, ...m.map(Number)].slice(-4);
+  const base = Math.round(fpsDe(s));
+  if (min > 59 || seg > 59 || f >= base) return null;
+  return ticksDoRotulo(s, ((h * 60 + min) * 60 + seg) * base + f);
+}
+
+// o rótulo contado em quadros NOMINAIS (hh·mm·ss·ff sem pulo) → ticks desde o TC zero. Rótulo que o DF pula (;00 e ;01 na
+// virada de minuto): vale o primeiro que existe.
+function ticksDoRotulo(s, n) {
+  const base = Math.round(fpsDe(s)), d = pulados(s);
+  if (!d || n < 0) return n * s.quadro;
+  const mins = Math.floor(n / (base * 60)), resto = n - mins * base * 60;
+  return (n + (mins % 10 && resto < d ? d - resto : 0) - d * (mins - Math.floor(mins / 10))) * s.quadro;
 }
 
 // ---------- cue sheet ----------
@@ -589,10 +625,21 @@ function cueSheet(projeto, seqId, { trilhas = null, incluir = null, agrupar = 'c
   linhas.sort((a, b) => a.ini - b.ini || a.nome.localeCompare(b.nome));
   return linhas.map((l, i) => ({
     n: i + 1, nome: l.nome, arquivo: l.arquivo, caminho: l.caminho, audio: l.audio,
-    ini: l.ini, fim: l.fim, entrada: tcDe(s, l.ini), saida: tcDe(s, l.fim), duracao: tcDe(s, l.soma, { absoluto: false }),
+    ini: l.ini, fim: l.fim, entrada: tcDe(s, l.ini), saida: tcDe(s, l.fim - s.quadro) /* o último quadro INCLUÍDO (autor, 2026-12-02) */, duracao: tcDe(s, l.soma, { absoluto: false }),
     trilhas: [...l.trilhas].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1))).join(' '),
     nest: [...l.nests].join(' · '), pedacos: l.pedacos, usos: l.usos, chaves: l.chaves,
   }));
+}
+
+// O corpo do RELATÓRIO DE EDIÇÃO (modelo do autor, 2026-12-02): o nome da música e, embaixo, um "entrada - saída" por uso,
+// na ordem da 1ª entrada. Devolve [{nome, usos: ["01;00;00;00 - 01;00;54;00", …]}].
+function relatorio(linhas) {
+  const m = new Map();
+  for (const l of linhas) {
+    if (!m.has(l.audio)) m.set(l.audio, { nome: l.nome, usos: [] });
+    m.get(l.audio).usos.push(`${l.entrada} - ${l.saida}`);
+  }
+  return [...m.values()];
 }
 
 function cueSheetCSV(linhas) {
@@ -602,8 +649,321 @@ function cueSheetCSV(linhas) {
   return '﻿' + [cab.join(';'), ...corpo].join('\r\n');   // BOM + ";" para o Excel em português abrir certo
 }
 
+// Leitor de .aaf (Structured Storage / CFB) por ACESSO ALEATÓRIO: o AAF de sonorização traz o áudio embutido (1,6 GB no
+// caso medido), então nada de ler o arquivo inteiro. Lê só a FAT de que precisa, o diretório e o mini-stream (onde moram
+// as propriedades). `blob` é um File (navegador) ou fs.openAsBlob (Node). Devolve o mesmo "projeto" do leitor-prproj.js
+// (arvore, totalSequencias, sequencia(id)). Estruturas: bancodedadosnles/protocolos/aaf/estruturas.md.
+
+
+const AAF_LIVRE = 0xfffffffa;              // ≥ isto: DIFSECT, FATSECT, fim de cadeia, setor livre
+
+// ---------- o contêiner (CFB) ----------
+async function abrirCFB(blob, aoProgresso) {
+  const PAG = 65536, paginas = new Map();  // cache das páginas da FAT/DIFAT, limitado
+  const bruto = async (ini, tam) => new Uint8Array(await blob.slice(ini, ini + tam).arrayBuffer());
+  async function pagina(n) {
+    let p = paginas.get(n);
+    if (!p) {
+      p = await bruto(n * PAG, PAG);
+      if (paginas.size > 512) paginas.delete(paginas.keys().next().value);
+      paginas.set(n, p);
+    }
+    return p;
+  }
+  const cab = await bruto(0, 512);
+  const dv = new DataView(cab.buffer);
+  if (cab.length < 512 || dv.getUint32(0) !== 0xd0cf11e0) throw new Error('não é um AAF binário (Structured Storage)');
+  const ss = 1 << dv.getUint16(30, true), mss = 1 << dv.getUint16(32, true);
+  const dir0 = dv.getUint32(48, true), corte = dv.getUint32(56, true), mini0 = dv.getUint32(60, true);
+  const posSetor = (s) => (s + 1) * ss;
+  async function setor(s) {                // um setor, pelo cache (setor ≤ 4096 e alinhado: cabe inteiro numa página)
+    const o = posSetor(s), n = Math.floor(o / PAG), d = o - n * PAG;
+    return (await pagina(n)).subarray(d, d + ss);
+  }
+  const le32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16)) + b[i + 3] * 0x1000000;
+
+  const difat = [];
+  for (let i = 0; i < 109; i++) { const v = dv.getUint32(76 + i * 4, true); if (v < AAF_LIVRE) difat.push(v); }
+  let prox = dv.getUint32(68, true);
+  for (let n = dv.getUint32(72, true); n > 0 && prox < AAF_LIVRE; n--) {
+    const b = await setor(prox);
+    for (let i = 0; i + 4 < ss; i += 4) { const v = le32(b, i); if (v < AAF_LIVRE) difat.push(v); }
+    prox = le32(b, ss - 4);
+  }
+  const porSetor = ss / 4;
+  async function fat(s) {
+    const f = difat[Math.floor(s / porSetor)];
+    if (f === undefined) throw new Error('AAF truncado (FAT incompleta)');
+    return le32(await setor(f), (s % porSetor) * 4);
+  }
+  // lê uma cadeia juntando os setores seguidos numa leitura só
+  async function cadeia(s0, tam = Infinity, progresso) {
+    const partes = []; let total = 0, ini = s0, n = 0, s = s0, passos = 0;
+    while (s < AAF_LIVRE && total + n * ss < tam) {
+      n++;
+      const p = await fat(s);
+      if (p !== s + 1 || n * ss >= 4 << 20) { partes.push(await bruto(posSetor(ini), n * ss)); total += n * ss; ini = p; n = 0; progresso?.(total); }
+      s = p;
+      if (++passos * ss > blob.size + ss) throw new Error('AAF corrompido (cadeia em laço)');
+    }
+    if (n) partes.push(await bruto(posSetor(ini), n * ss));
+    const out = new Uint8Array(partes.reduce((a, p) => a + p.length, 0));
+    let o = 0; for (const p of partes) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
+  const dir = await cadeia(dir0);
+  aoProgresso?.(0.3);
+  const dvd = new DataView(dir.buffer);
+  const u16txt = new TextDecoder('utf-16le');
+  const entrada = (i) => {
+    const o = i * 128;
+    return {
+      nome: u16txt.decode(dir.subarray(o, o + Math.max(0, dvd.getUint16(o + 64, true) - 2))),
+      esq: dvd.getUint32(o + 68, true), dir: dvd.getUint32(o + 72, true), filho: dvd.getUint32(o + 76, true),
+      classe: dir.subarray(o + 80, o + 96), setor: dvd.getUint32(o + 116, true), tam: dvd.getUint32(o + 120, true),
+    };
+  };
+  const raiz = entrada(0);
+  const mini = await cadeia(raiz.setor, raiz.tam, (t) => aoProgresso?.(0.3 + 0.3 * Math.min(1, t / raiz.tam)));
+  const mfat = mini0 < AAF_LIVRE ? await cadeia(mini0) : new Uint8Array();
+  aoProgresso?.(0.6);
+
+  const filhosDe = new Map();              // storage → Map(nome → nº da entrada)
+  function filhos(i) {
+    let m = filhosDe.get(i);
+    if (m) return m;
+    m = new Map();
+    const pilha = [entrada(i).filho], vistos = new Set();
+    while (pilha.length) {
+      const k = pilha.pop();
+      if (k >= AAF_LIVRE || vistos.has(k) || (k + 1) * 128 > dir.length) continue;
+      vistos.add(k);
+      const e = entrada(k);
+      m.set(e.nome, k); pilha.push(e.esq, e.dir);
+    }
+    filhosDe.set(i, m);
+    return m;
+  }
+  async function stream(i) {
+    const e = entrada(i);
+    if (e.tam >= corte) return (await cadeia(e.setor, e.tam)).subarray(0, e.tam);
+    const out = new Uint8Array(e.tam);
+    for (let s = e.setor, o = 0; s < AAF_LIVRE && o < e.tam; o += mss, s = le32(mfat, s * 4)) {
+      out.set(mini.subarray(s * mss, s * mss + Math.min(mss, e.tam - o)), o);
+    }
+    return out;
+  }
+  return { filhos, stream, entrada };
+}
+
+// ---------- objetos do AAF ----------
+// Um objeto = um storage com o stream "properties": [pid, forma, tamanho] × n e depois os valores. As referências fortes dão
+// o nome do storage (0x22), do vetor (0x32) ou do conjunto (0x3A, com a chave de cada item no stream "… index").
+const aafHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+async function lerAAF(blob, aoProgresso) {
+  const cfb = await abrirCFB(blob, aoProgresso);
+  const cache = new Map();
+  async function objeto(i) {
+    if (cache.has(i)) return cache.get(i);
+    const f = cfb.filhos(i), pi = f.get('properties');
+    const props = new Map();
+    if (pi !== undefined) {
+      const b = await cfb.stream(pi), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const n = v.getUint16(2, true);
+      let o = 4 + n * 6;
+      for (let k = 0; k < n; k++) {
+        const pid = v.getUint16(4 + k * 6, true), forma = v.getUint16(6 + k * 6, true), tam = v.getUint16(8 + k * 6, true);
+        props.set(pid, { forma, b: b.subarray(o, o + tam) }); o += tam;
+      }
+    }
+    const ob = { i, f, props };
+    cache.set(i, ob);
+    return ob;
+  }
+  const view = (p) => new DataView(p.b.buffer, p.b.byteOffset, p.b.byteLength);
+  const tem = (ob, pid) => ob.props.has(pid);
+  const texto = (ob, pid) => { const p = ob.props.get(pid); return p ? new TextDecoder('utf-16le').decode(p.b).replace(/\0[\s\S]*$/, '') : null; };
+  const i64 = (ob, pid) => { const p = ob.props.get(pid); return p && p.b.length >= 8 ? Number(view(p).getBigInt64(0, true)) : null; };
+  const u32 = (ob, pid) => { const p = ob.props.get(pid); return p && p.b.length >= 4 ? view(p).getUint32(0, true) : null; };
+  const taxa = (ob, pid) => {
+    const p = ob.props.get(pid); if (!p || p.b.length < 8) return null;
+    const v = view(p), n = v.getInt32(0, true), d = v.getInt32(4, true);
+    return n > 0 && d > 0 ? [n, d] : null;
+  };
+  async function um(ob, pid) { const n = texto(ob, pid), i = n ? ob.f.get(n) : undefined; return i === undefined ? null : objeto(i); }
+  async function indice(ob, pid) {                   // [{chave, item: nº da entrada}] de um vetor ou conjunto forte
+    const p = ob?.props.get(pid); if (!p) return [];
+    const nome = texto(ob, pid), ii = ob.f.get(nome + ' index');
+    if (ii === undefined) return [];
+    const b = await cfb.stream(ii), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const n = v.getUint32(0, true), out = [];
+    const conjunto = p.forma === 0x3a, ch = conjunto ? b[14] : 0;
+    let o = conjunto ? 15 : 12;
+    for (let k = 0; k < n; k++) {
+      const local = v.getUint32(o, true);
+      const chave = conjunto ? aafHex(b.subarray(o + 8, o + 8 + ch)) : null;
+      o += conjunto ? 8 + ch : 4;
+      const item = ob.f.get(`${nome}{${local.toString(16)}}`);
+      if (item !== undefined) out.push({ chave, item });
+    }
+    return out;
+  }
+  async function varios(ob, pid) { const out = []; for (const x of await indice(ob, pid)) out.push(await objeto(x.item)); return out; }
+
+  const header = await um(await objeto(0), 0x0002);
+  if (!header) throw new Error('AAF sem cabeçalho');
+  const ids = await varios(header, 0x3b06);
+  const prog = ids.length ? [texto(ids[ids.length - 1], 0x3c02), texto(ids[ids.length - 1], 0x3c04)].filter((x) => x && !/unknown/i.test(x)).join(' ') : '';
+  const premiere = /premiere/i.test(prog);
+
+  const mobs = new Map();                            // MobID em hex → nº da entrada (o mob só é lido quando precisa)
+  for (const x of await indice(await um(header, 0x3b03), 0x1901)) mobs.set(x.chave, x.item);
+  aoProgresso?.(0.7);
+
+  // AUID como o AAF grava (GUID little-endian)
+  const SOM = new Set(['0202030100020000060e2b3404010101', 'e1ebe178ef6cd211807d006008143e6f']);
+  const ehSom = (ob) => { const p = ob.props.get(0x0201); return !!p && SOM.has(aafHex(p.b.subarray(-16))); };
+  const COMPOSICAO = '0101010d01010035060e2b3402060101', TOPO = '0201010d01010007060e2b3404010101';
+  const composicoes = [...mobs.values()].filter((i) => aafHex(cfb.entrada(i).classe) === COMPOSICAO);
+  const tops = [];
+  for (const i of composicoes) { const m = await objeto(i), p = m.props.get(0x4408); if (p && aafHex(p.b) === TOPO) tops.push(m); }
+  if (!tops.length) for (const i of composicoes) tops.push(await objeto(i));
+  if (!tops.length) throw new Error('este AAF não tem nenhuma timeline (só mídia)');
+
+  // um Segment → pedaços {ini, fim, chave, slot, entra, desligado} relativos ao começo dele, na taxa do slot
+  async function folhas(seg, prof = 0) {
+    const dur = i64(seg, 0x0202) ?? 0;
+    if (prof > 12) return [];
+    if (tem(seg, 0x1001)) {                                                   // Sequence
+      const out = []; let pos = 0, corteEm = null;
+      for (const c of await varios(seg, 0x1001)) {
+        const d = i64(c, 0x0202) ?? 0;
+        if (tem(c, 0x1802)) {                                                 // Transition: sobrepõe os dois vizinhos…
+          pos -= d;
+          corteEm = pos + (i64(c, 0x1802) ?? 0);                              // …e o corte é onde a timeline o mostra
+          for (const x of out) if (x.fim > corteEm) x.fim = corteEm;
+          continue;
+        }
+        for (const x of await folhas(c, prof + 1)) {
+          const ini = x.ini + pos, ini2 = corteEm != null && ini < corteEm ? corteEm : ini;
+          out.push({ ...x, ini: ini2, fim: x.fim + pos, entra: x.entra + (ini2 - ini) });
+        }
+        pos += d; corteEm = null;
+      }
+      return out.filter((x) => x.fim > x.ini);
+    }
+    if (tem(seg, 0x1101)) {                                                   // SourceClip
+      const chave = aafHex(seg.props.get(0x1101).b);
+      if (/^0*$/.test(chave)) return [];                                      // referência nula: silêncio
+      return [{ ini: 0, fim: dur, chave, slot: u32(seg, 0x1102), entra: i64(seg, 0x1201) ?? 0, desligado: false }];
+    }
+    if (tem(seg, 0x0b01)) {                                                   // OperationGroup (ganho, pan, EQ…): a 1ª entrada que soa
+      for (const s of await varios(seg, 0x0b02)) {
+        const fs = await folhas(s, prof + 1);
+        if (fs.length === 1) return [{ ...fs[0], ini: 0, fim: dur || fs[0].fim }];   // velocidade: vale a duração do efeito
+        if (fs.length) return fs.map((x) => ({ ...x, fim: Math.min(x.fim, dur || x.fim) })).filter((x) => x.fim > x.ini);
+      }
+      return [];
+    }
+    if (tem(seg, 0x0f01)) {                                                   // Selector; Filler selecionado = clipe desligado (MC)
+      const sel = await um(seg, 0x0f01), a = sel ? await folhas(sel, prof + 1) : [];
+      if (a.length) return a;
+      for (const alt of await varios(seg, 0x0f02)) { const b = await folhas(alt, prof + 1); if (b.length) return b.map((x) => ({ ...x, desligado: true })); }
+      return [];
+    }
+    for (const [pid, qual] of [[0x0c01, -1], [0x0501, 0]]) {                  // NestedScope: o último; EssenceGroup: o primeiro
+      if (tem(seg, pid)) { const s = (await varios(seg, pid)).at(qual); return s ? folhas(s, prof + 1) : []; }
+    }
+    return [];                                                                // Filler, ScopeReference, Timecode…
+  }
+
+  // nome do que o SourceClip toca: o do mob apontado; sem nome, o do seguinte na cadeia
+  const nomes = new Map();
+  async function nomeDoMob(chave, slot, prof = 0) {
+    const k = chave + '/' + slot;
+    if (nomes.has(k)) return nomes.get(k);
+    const i = mobs.get(chave);
+    let nome = null;
+    if (i !== undefined && prof < 8) {
+      const m = await objeto(i);
+      nome = texto(m, 0x4402) || null;
+      if (!nome) {
+        const slots = await varios(m, 0x4403);
+        const s = slots.find((x) => u32(x, 0x4801) === slot) || slots[0];
+        const seg = s && await um(s, 0x4803);
+        const alvo = seg && (await folhas(seg))[0];
+        if (alvo) nome = await nomeDoMob(alvo.chave, alvo.slot, prof + 1);
+      }
+    }
+    nomes.set(k, nome);
+    return nome;
+  }
+
+  const ticks = (n, tx) => Math.round((n * TICKS_POR_SEGUNDO * tx[1]) / tx[0]);
+  const deQuadros = (tx) => tx[0] / tx[1] < 121;      // a taxa pode ser de amostras (48000)
+  const semLado = (n) => n.replace(/_(L|R)$/, '');
+  // O Premiere desmonta a trilha estéreo em "Audio 1_1" / "Audio 1_2" e o clipe em "nome_L" / "nome_R". Aqui volta a ser UMA
+  // trilha quando os canais são iguais; quando não são, cada canal fica na sua (A1.1, A1.2).
+  async function montar(mob, id) {
+    const s = { id, nome: texto(mob, 0x4402) || 'Timeline', zero: 0, drop: false, quadro: null, rect: null, duracao: 0, video: [], audio: [] };
+    const canais = [];
+    let temTC = false, quadroImagem = null;
+    for (const sl of await varios(mob, 0x4403)) {
+      const seg = await um(sl, 0x4803), tx = taxa(sl, 0x4b01);
+      if (!seg || !tx) continue;
+      if (tem(seg, 0x1501)) {                                                 // Timecode (vale o primeiro)
+        if (temTC) continue;
+        temTC = true; s.quadro = ticks(1, tx); s.zero = (i64(seg, 0x1501) ?? 0) * s.quadro; s.drop = !!seg.props.get(0x1503)?.b[0];
+      } else if (ehSom(seg)) {
+        canais.push({ nome: texto(sl, 0x4802) || '', n: u32(sl, 0x4804), tx, segs: await folhas(seg) });
+      } else if (!quadroImagem && deQuadros(tx)) quadroImagem = ticks(1, tx);
+    }
+    s.quadro ||= quadroImagem || ticks(1, canais.find((c) => deQuadros(c.tx))?.tx || [24, 1]);
+    for (const c of canais) {
+      c.segmentos = [];
+      for (const x of c.segs) {
+        c.segmentos.push({
+          ini: ticks(x.ini, c.tx), fim: ticks(x.fim, c.tx), entra: ticks(x.entra, c.tx), nome: (await nomeDoMob(x.chave, x.slot)) || '(sem nome)',
+          arquivo: null, caminho: null, nest: null, desligado: x.desligado,
+        });
+      }
+      c.segmentos.sort((a, b) => a.ini - b.ini);
+      for (const g of c.segmentos) if (g.fim > s.duracao) s.duracao = g.fim;
+    }
+    const grupos = new Map();
+    canais.forEach((c, i) => {
+      const m = premiere && c.nome.match(/^(.*?)(\d+)_(\d+)$/);
+      const k = m ? 'p' + m[1] + m[2] : 'i' + i;
+      if (!grupos.has(k)) grupos.set(k, { rotulo: 'A' + (m ? m[2] : c.n || i + 1), nome: m ? '' : c.nome, canais: [] });
+      grupos.get(k).canais.push(c);
+    });
+    const assinatura = (c) => c.segmentos.map((x) => `${x.ini}|${x.fim}|${semLado(x.nome)}|${x.desligado}`).join('\n');
+    for (const g of grupos.values()) {
+      const [c0] = g.canais, limpar = (c) => c.segmentos.map((x) => ({ ...x, nome: premiere ? semLado(x.nome) : x.nome }));
+      if (g.canais.length > 1 && g.canais.some((c) => assinatura(c) !== assinatura(c0))) {
+        g.canais.forEach((c, k) => s.audio.push({ rotulo: `${g.rotulo}.${k + 1}`, nome: '', segmentos: limpar(c) }));
+      } else s.audio.push({ rotulo: g.rotulo, nome: g.nome, segmentos: limpar(c0) });
+    }
+    return s;
+  }
+
+  const seqs = new Map(), filhos = [];
+  for (let k = 0; k < tops.length; k++) {
+    const s = await montar(tops[k], 'aaf' + k);
+    seqs.set(s.id, s); filhos.push({ tipo: 'seq', nome: s.nome, seq: s.id });
+    aoProgresso?.(0.7 + (0.3 * (k + 1)) / tops.length);
+  }
+  return {
+    versao: null, programa: prog || null,
+    arvore: { tipo: 'bin', nome: 'AAF', filhos }, totalSequencias: seqs.size,
+    sequencia: (id) => seqs.get(id) || null,
+  };
+}
+
 // A página: painel de projeto (bins → timelines), monitor com o MP4 anexado, timeline só de leitura e cue sheet.
-// Depende das funções do leitor-prproj.js, que o montar.mjs cola antes deste arquivo no mesmo <script type=module>.
+// Depende das funções do leitor-prproj.js e do leitor-aaf.js, que o montar.mjs cola antes deste arquivo no mesmo <script type=module>.
 
 const $ = (id) => document.getElementById(id);
 const TPS = TICKS_POR_SEGUNDO;
@@ -621,6 +981,7 @@ const estado = {
   agrupar: 'colados',        // cue sheet: 'nenhum' | 'colados' | 'audio'
   offsetVideo: 0,            // ticks da timeline em que o vídeo anexado começa
   videoUrl: null,
+  ocultarVazias: false,      // só na vista: as trilhas sem clipe somem da timeline e dos chips
 };
 
 // ---------- carregar o projeto ----------
@@ -630,15 +991,19 @@ async function abrirProjeto(file) {
   $('cargaBarra').style.width = '0';
   const t = performance.now();
   try {
-    estado.projeto = null; estado.pilha = []; estado.s = null; estado.cueTrilhas.clear();
-    const p = await lerArquivo(file, (f) => { $('cargaBarra').style.width = (f * 100).toFixed(1) + '%'; });
+    estado.projeto = null; estado.pilha = []; estado.s = null; estado.cueTrilhas.clear(); estado.cueAjustes.clear();
+    const aaf = /\.aaf$/i.test(file.name);
+    const p = await (aaf ? lerAAF : lerArquivo)(file, (f) => { $('cargaBarra').style.width = (f * 100).toFixed(1) + '%'; });
     estado.projeto = p; estado.nomeArquivo = file.name;
-    const v = p.versao?.modificado?.split(' ')[0] ?? '?';
-    $('info').innerHTML = `<b>${esc(file.name)}</b> <span class="muted">· salvo no Premiere ${esc(v)} · ${p.totalSequencias} timelines · lido em ${((performance.now() - t) / 1000).toFixed(1)} s</span>`;
+    const de = aaf ? `AAF de ${p.programa ?? 'programa desconhecido'}` : `salvo no Premiere ${p.versao?.modificado?.split(' ')[0] ?? '?'}`;
+    const n = p.totalSequencias;
+    $('info').innerHTML = `<b>${esc(file.name)}</b> <span class="muted">· ${esc(de)} · ${n} timeline${n === 1 ? '' : 's'} · lido em ${((performance.now() - t) / 1000).toFixed(1)} s</span>`;
     $('busca').disabled = false; $('busca').value = '';
     desenharArvore();
     $('tlNome').textContent = 'Escolha uma timeline no painel Projeto';
-    desenhar(); desenharCue();
+    atualizarTC();
+    if (n === 1) abrirSequencia($('arvore').querySelector('[data-seq]').dataset.seq, true);   // o AAF tem uma só: já abre
+    else { desenhar(); desenharCue(); }
   } catch (e) {
     console.error(e);
     $('info').innerHTML = `<span style="color:var(--alert)">Não consegui ler ${esc(file.name)}: ${esc(e.message || String(e))}</span>`;
@@ -704,7 +1069,7 @@ function abrirSequencia(id, raiz) {
   if (!estado.cueTrilhas.has(id)) estado.cueTrilhas.set(id, new Set());
   if (!estado.cueAjustes.has(id)) estado.cueAjustes.set(id, new Map());
   estado.mapaCue = null;
-  marcarAtiva(); atualizarTitulo(); ajustarTudo(); mudouCue(); posicionarVideo();
+  marcarAtiva(); atualizarTitulo(); atualizarTC(); ajustarTudo(); mudouCue(); posicionarVideo();
 }
 function atualizarTitulo() {
   const s = estado.s;
@@ -748,7 +1113,10 @@ function linhas() {
   if (!s) return out;
   // só as trilhas de ÁUDIO: a página serve à cue sheet (decisão do autor, 2026-12-01)
   let y = 0;
-  s.audio.forEach((tr, i) => { out.push({ tipo: 'a', i, tr, y }); y += ALT; });
+  s.audio.forEach((tr, i) => {
+    if (estado.ocultarVazias && !tr.segmentos.length) return;     // o índice `i` continua o da trilha de verdade
+    out.push({ tipo: 'a', i, tr, y }); y += ALT;
+  });
   return out;
 }
 // as trilhas ficam CENTRADAS na altura do painel, com a mesma margem em cima e embaixo; quando não cabem, margem
@@ -796,7 +1164,7 @@ function desenhar() {
   const s = estado.s;
   if (!s) {
     ctx.fillStyle = COR['ink-muted']; ctx.font = '13px ' + getComputedStyle(document.body).fontFamily;
-    ctx.fillText(estado.projeto ? 'Escolha uma timeline no painel Projeto.' : 'Abra um projeto (.prproj) para ver as timelines.', 16, 40);
+    ctx.fillText(estado.projeto ? 'Escolha uma timeline no painel Projeto.' : 'Abra um projeto (.prproj) ou um AAF para ver as timelines.', 16, 40);
     atualizarNav(); atualizarRolagem(); return;
   }
   const L = linhas();
@@ -881,7 +1249,12 @@ function desenhar() {
   const passo = passoRegua();
   ctx.font = '11px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
   ctx.textBaseline = 'alphabetic';
-  for (let t = Math.floor(tIni / passo) * passo; t < tFim; t += passo) {
+  // os traços caem em TC redondo: com o TC inicial quebrado (ex.: 00:59:55:00) e no drop-frame (onde o rótulo não anda
+  // junto com os quadros: daí contar em rótulos nominais; começar pela conta em quadros só começa antes)
+  const pq = Math.round(passo / s.quadro);
+  for (let n = Math.floor((tIni + s.zero) / s.quadro / pq) * pq; ; n += pq) {
+    const t = ticksDoRotulo(s, n) - s.zero;
+    if (t >= tFim) break;
     const x = xDe(t); if (x < CAB) continue;
     ctx.fillStyle = COR['ink-muted']; ctx.fillRect(x, REGUA - 9, 1, 8);
     ctx.fillText(tcDe(s, t), x + 3, 13);
@@ -1054,7 +1427,7 @@ function mostrarDica({ g, l }, cx, cy) {
   const dur = tcDe(s, g.fim - g.ini, { absoluto: false });
   d.innerHTML = `<b>${esc(g.nome)}</b>`
     + (g.arquivo && g.arquivo !== g.nome ? `<span>${esc(g.arquivo)}</span>` : '')
-    + `<span>${l.tr.rotulo} · ${tcDe(s, g.ini)} → ${tcDe(s, g.fim)} · ${dur}</span>`
+    + `<span>${l.tr.rotulo} · ${tcDe(s, g.ini)} → ${tcDe(s, g.fim - s.quadro)} · ${dur}</span>`
     + (estado.pilha.length === 1 ? `<span style="color:var(--teal-strong)">${dicaCue(l, g)}</span>` : '')
     + (g.nest ? '<span>timeline aninhada — clique duplo para abrir</span>' : '')
     + (g.desligado ? '<span>clipe desligado</span>' : '')
@@ -1131,13 +1504,40 @@ $('tlRolagem').addEventListener('scroll', () => {
 });
 $('offsetVideo').addEventListener('change', () => {
   const s = estado.s; if (!s) return;
-  const m = $('offsetVideo').value.trim().match(/^(\d{1,2})[:;.](\d{2})[:;.](\d{2})[:;.](\d{2})$/);
-  if (!m) { $('offsetVideo').value = tcDe(s, estado.offsetVideo); return; }
-  const base = Math.round(fpsDe(s));
-  const quadros = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * base + +m[4];
-  estado.offsetVideo = quadros * s.quadro - s.zero;
+  const t = ticksDe(s, $('offsetVideo').value);
+  if (t == null) { $('offsetVideo').value = tcDe(s, estado.offsetVideo); return; }
+  estado.offsetVideo = t - s.zero;
   $('offsetVideo').value = tcDe(s, estado.offsetVideo);
   posicionarVideo();
+});
+
+// ---------- TC inicial (compensar a claquete) e trilhas vazias ----------
+// O TC do 1º quadro da timeline: "00:59:55:00" (absoluto) ou "-5:00" / "+5:00" (desloca o que está lá). Muda a régua, o
+// cursor, a cue sheet, o CSV e o relatório; o arquivo não é tocado. Guardado na própria sequência (s.zero; o original em zeroArq).
+function atualizarTC() {
+  const s = estado.s, nest = estado.pilha.length > 1;
+  $('tcInicial').disabled = !s || nest;
+  $('tcInicial').value = s ? tcDe(s, 0) : '';
+  $('tcVoltar').hidden = !s || nest || s.zeroArq === undefined || s.zeroArq === s.zero;
+}
+function mudarTCInicial(zero) {
+  const s = estado.s;
+  s.zeroArq ??= s.zero; s.zero = zero;
+  $('offsetVideo').value = tcDe(s, estado.offsetVideo);
+  atualizarTC(); atualizarTitulo(); desenharCue(); desenhar();
+}
+$('tcInicial').addEventListener('change', () => {
+  const s = estado.s; if (!s) return;
+  const txt = $('tcInicial').value.trim(), sinal = /^[+-]/.test(txt) ? txt[0] : '';
+  // o deslocamento é uma DURAÇÃO: conta quadros sem o pulo do DF ("-1:00:00" = 60 s de quadros)
+  const t = ticksDe(sinal ? { ...s, drop: false } : s, sinal ? txt.slice(1) : txt);
+  if (t == null) { atualizarTC(); return; }
+  mudarTCInicial(sinal ? s.zero + (sinal === '-' ? -t : t) : t);
+});
+$('tcVoltar').onclick = () => mudarTCInicial(estado.s.zeroArq);
+$('ocultarVazias').addEventListener('change', () => {
+  estado.ocultarVazias = $('ocultarVazias').checked;
+  limitarVista(); desenharChips(); desenhar();
 });
 
 // ---------- cue sheet ----------
@@ -1200,7 +1600,7 @@ function desenharChips() {
   const raiz = estado.pilha.length ? estado.projeto.sequencia(estado.pilha[0]) : null;
   if (!raiz) { caixa.innerHTML = '<span class="muted">—</span>'; return; }
   const set = trilhasCue();
-  caixa.innerHTML = raiz.audio.map((t, i) => `<button class="chip" data-i="${i}" aria-pressed="${set.has(i)}" title="${t.segmentos.length} clipes">${t.rotulo}</button>`).join('');
+  caixa.innerHTML = raiz.audio.map((t, i) => estado.ocultarVazias && !t.segmentos.length ? '' : `<button class="chip" data-i="${i}" aria-pressed="${set.has(i)}" title="${t.segmentos.length} clipes">${t.rotulo}</button>`).join('');
 }
 $('cueTrilhas').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (b) alternarCue(+b.dataset.i); });
 $('cueAgrupar').addEventListener('click', (ev) => {
@@ -1213,10 +1613,10 @@ $('cueAjustes').addEventListener('click', (ev) => { if (ev.target.id === 'cueDes
 $('cueDesl').addEventListener('change', desenharCue);
 
 let linhasCue = [];
-function calcularCue() {
+function calcularCue(agrupar = estado.agrupar) {
   const id = estado.pilha[0];
   if (!id || !temEscolha()) return [];
-  return cueSheet(estado.projeto, id, { incluir: (u) => incluido(u.chave), agrupar: estado.agrupar, incluirDesligados: $('cueDesl').checked });
+  return cueSheet(estado.projeto, id, { incluir: (u) => incluido(u.chave), agrupar, incluirDesligados: $('cueDesl').checked });
 }
 function desenharCue() {
   const caixa = $('cueTabela');
@@ -1277,12 +1677,27 @@ function perguntar(texto, opcoes) {
   fundo.classList.add('visivel');
   caixa.querySelector('.pri')?.focus();
 }
-$('cueCopiar').onclick = async () => {
+async function copiar(botao, t, html = null) {
+  try {
+    if (html) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([t], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+    else await navigator.clipboard.writeText(t);
+  } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
+  const antes = botao.dataset.texto ??= botao.textContent;
+  botao.textContent = 'Copiado ✓'; setTimeout(() => { botao.textContent = antes; }, 1500);
+}
+$('cueCopiar').onclick = () => { if (linhasCue.length) copiar($('cueCopiar'), textoTabela()); };
+// o corpo do relatório de edição, pronto para colar no modelo do Word (negrito 14 pt, como ele)
+function textoRelatorio() {
+  const itens = relatorio(calcularCue(estado.agrupar === 'audio' ? 'colados' : estado.agrupar));   // sempre um TC por uso
+  return {
+    texto: itens.map((i) => [i.nome, ...i.usos].join('\n')).join('\n\n'),
+    html: itens.map((i) => [i.nome, ...i.usos, ''].map((l) => `<p style="margin:0;font-size:14pt"><b>${esc(l) || '&nbsp;'}</b></p>`).join('')).join(''),
+  };
+}
+$('cueRelatorio').onclick = () => {
   if (!linhasCue.length) return;
-  const t = textoTabela();
-  try { await navigator.clipboard.writeText(t); }
-  catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }
-  $('cueCopiar').textContent = 'Copiado ✓'; setTimeout(() => { $('cueCopiar').textContent = 'Copiar'; }, 1500);
+  const r = textoRelatorio();
+  copiar($('cueRelatorio'), r.texto, r.html);
 };
 $('cueCSV').onclick = () => {
   if (!linhasCue.length) return;
@@ -1314,7 +1729,7 @@ addEventListener('dragover', (ev) => ev.preventDefault());
 addEventListener('drop', (ev) => {
   ev.preventDefault(); arrastos = 0; $('solto').classList.remove('visivel');
   for (const f of ev.dataTransfer.files) {
-    if (/\.prproj$/i.test(f.name)) abrirProjeto(f);
+    if (/\.(prproj|aaf)$/i.test(f.name)) abrirProjeto(f);
     else if (/\.mp4$/i.test(f.name)) { anexarVideo(f); aba('monitor'); }
     else if (f.type.startsWith('video/') || /\.(mov|mxf|m4v|avi|mkv)$/i.test(f.name)) { aba('monitor'); avisoVideo(`"${f.name}" não é MP4. Exporte a timeline em H.264 (MP4).`); }
   }
